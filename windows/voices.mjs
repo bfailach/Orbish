@@ -14,21 +14,39 @@ import { cpus } from "node:os";
 const RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/";
 
 const MODELS = [
-  { name: "french", url: RELEASES + "vits-piper-fr_FR-upmc-medium.tar.bz2", size: 80422639, sum: "e9830a331a16f6cc5ef3116a287065e015d3495c3f56b974889a266da7f89a7f" },
-  { name: "kokoro", url: RELEASES + "kokoro-multi-lang-v1_0.tar.bz2", size: 349886476, sum: "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4" },
+  { name: "supertonic", url: RELEASES + "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2", size: 128774318, sum: "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427" },
+  { name: "kokoro11", url: RELEASES + "kokoro-multi-lang-v1_1.tar.bz2", size: 364828737, sum: "6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62" },
 ];
+const FORMER = ["french", "kokoro"]; // what the voices before 0.16.0 were kept in
 
-const kokoro = (settings) => ({
-  kokoro: { model: "kokoro/model.onnx", voices: "kokoro/voices.bin", tokens: "kokoro/tokens.txt", dataDir: "kokoro/espeak-ng-data", ...settings },
-});
+const supertonic = {
+  supertonic: {
+    durationPredictor: "supertonic/duration_predictor.int8.onnx",
+    textEncoder: "supertonic/text_encoder.int8.onnx",
+    vectorEstimator: "supertonic/vector_estimator.int8.onnx",
+    vocoder: "supertonic/vocoder.int8.onnx",
+    ttsJson: "supertonic/tts.json",
+    unicodeIndexer: "supertonic/unicode_indexer.bin",
+    voiceStyle: "supertonic/voice.bin",
+  },
+};
 
+// `how` is what the voice needs to know for each sentence. More steps sound better and take longer.
 const TUTORS = {
-  it: { speaker: 35, model: kokoro({ lang: "it" }) },
-  fr: { speaker: 1, model: { vits: { model: "french/fr_FR-upmc-medium.onnx", tokens: "french/tokens.txt", dataDir: "french/espeak-ng-data" } } },
+  it: { model: supertonic, how: { sid: 1, numSteps: 8, extra: { lang: "it" } } },
+  fr: { model: supertonic, how: { sid: 7, numSteps: 8, extra: { lang: "fr" } } },
   zh: {
-    speaker: 47,
-    model: kokoro({ lexicon: "kokoro/lexicon-us-en.txt,kokoro/lexicon-zh.txt" }),
-    rules: "kokoro/date-zh.fst,kokoro/number-zh.fst,kokoro/phone-zh.fst",
+    model: {
+      kokoro: {
+        model: "kokoro11/model.onnx",
+        voices: "kokoro11/voices.bin",
+        tokens: "kokoro11/tokens.txt",
+        dataDir: "kokoro11/espeak-ng-data",
+        lexicon: "kokoro11/lexicon-us-en.txt,kokoro11/lexicon-zh.txt",
+      },
+    },
+    rules: "kokoro11/date-zh.fst,kokoro11/number-zh.fst,kokoro11/phone-zh.fst",
+    how: { sid: 20 },
   },
 };
 
@@ -67,6 +85,7 @@ export async function install(report, signal, models = MODELS) {
     for (const model of models) {
       if (!installed(model)) await fetchModel(model, model.url, (done) => progress(model, done), signal);
     }
+    if (models === MODELS) for (const name of FORMER) await rm(join(folder, name), { recursive: true, force: true });
   } finally {
     installing = false;
   }
@@ -142,8 +161,7 @@ export function say(language, text, speed, isGone) {
     if (!text || isGone()) return null;
     const { samples, sampleRate } = await engine.generateAsync({
       text,
-      sid: TUTORS[language].speaker,
-      speed: Math.min(Math.max(speed, 0.5), 1.5),
+      generationConfig: new speech.GenerationConfig({ ...TUTORS[language].how, speed: Math.min(Math.max(speed, 0.5), 1.5) }),
       enableExternalBuffer: false,
     });
     if (!samples.length) throw new Error("the voice produced nothing");
