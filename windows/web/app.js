@@ -1,6 +1,10 @@
-import { LANGUAGES, LEVELS, SCENES } from "./languages.js";
+import { LANGUAGES, LEVELS, NAME, SCENES } from "./languages.js";
+import { COURSE, MOST_TOPICS, TOPICS, topicText } from "./course.js";
+import { advance, allLessons, answered, earlierPhrases, findLesson, gradeTest, lessonState, newRun, newTest, nextLesson, opener, question, shown, startLevel, step, usable } from "./lessons.js";
+import { makePlan, newClock, planText, tick, touch } from "./plan.js";
+import { treeView } from "./tree.js";
 import * as store from "./store.js";
-import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, downloadVoices, complicationNote, inventEncounter, judge, lastSpeed, partialField, performance as modelPerformance, status, systemPrompt, tutorTurn, warm, writeExercises, writeRecap } from "./tutor.js";
+import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, downloadVoices, complicationNote, inventEncounter, judge, lastSpeed, partialField, performance as modelPerformance, status, systemPrompt, tutorTurn, warm, writeExercises, writePhrases, writeRecap } from "./tutor.js";
 import { amend, caught, compare } from "./compare.js";
 import { addExercises, isOver, isPassed, newDrill, nextExercise, setVerdict } from "./drill.js";
 import { whoReturns } from "./encounters.js";
@@ -20,7 +24,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const MIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
 
 let view = "setup";
-let picked = "free"; // the situation on the first screen
+let picked = "surprise"; // the situation on offer
+let welcome = { at: 0, level: null, again: false }; // the first questions
+let chosen = null; // the lesson whose description is shown
+let quiz = null; // the lesson or level test in progress
+let reviewing = null; // { at, clock, count } since the first card
 let setup = { state: "checking" };
 let ownVoices = "unavailable"; // the tutors' own: "ready", "missing" or "unavailable"
 let ownHearing = {}; // the recognizers on this PC, likewise for each language
@@ -75,7 +83,7 @@ function setupScreen() {
       <button class="primary" data-do="checkSetup">I have installed it</button>`],
     "no-model": ["Download the language model", `<p>${m.name}, about ${m.size}. This happens once.</p>
       <button class="primary" data-do="download">Download ${m.name}</button>`],
-    "no-voices": ["Download the tutors' voices", `<p>Nerina, Bastien and Lin Yue speak with voices that run on this PC, about ${VOICES_SIZE}. This happens once, and nothing needs to be installed in Windows.</p>
+    "no-voices": [`Download ${NAME}'s voices`, `<p>${NAME} speaks with voices that run on this PC, about ${VOICES_SIZE}. This happens once, and nothing needs to be installed in Windows.</p>
       <div class="row"><button class="primary" data-do="downloadVoices">Download the voices</button>
       <button class="quiet" data-do="skipVoices">Use the voices in Windows for now</button></div>`],
     "no-hearing": [`Download ${current().name} listening`, `<p>${current().tutor} understands you with a recognizer that runs on this PC, about ${HEARING_SIZE[store.state.current]}.${HEARING_ALSO[store.state.current]} This happens once.</p>
@@ -95,12 +103,14 @@ const languageBar = () => `<div class="languages">${Object.entries(LANGUAGES).ma
 /** The top of the main screens. `left` replaces the languages where they cannot be changed. */
 const nav = (left = languageBar()) => header(left, `<nav class="tabs">${[
   ["home", "Talk"],
+  ["lessons", "Lessons"],
+  ["situations", "Situations"],
   ["review", `Review${store.dueCards(store.lang()).length ? ` (${store.dueCards(store.lang()).length})` : ""}`],
   ["progress", "Progress"],
   ["settings", "Settings"],
 ].map(([id, label]) => `<button data-do="go" data-arg="${id}" ${view === id ? 'aria-current="page"' : ""}>${label}</button>`).join("")}</nav>`);
 
-const back = () => header(`<button data-do="go" data-arg="home">Back</button>`);
+const back = (to = "home") => header(`<button data-do="go" data-arg="${to}">Back</button>`);
 
 const isSlow = () => engine?.loaded && engine.layers && engine.layers[0] < engine.layers[1];
 const placed = () => `${engine.layers[0]} of the language model's ${engine.layers[1]} layers`;
@@ -137,12 +147,11 @@ const lacksHearing = () => ownHearing[store.state.current] === "missing";
 const ARROWS = { back: "M20 12H4M10 6l-6 6 6 6", on: "M4 12h16M14 6l6 6-6 6" };
 const arrow = (way, label) => `<button class="arrow" data-do="step" data-arg="${way === "on" ? 1 : -1}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${ARROWS[way]}"/></svg></button>`;
 
-/** What the first screen offers, one at a time. `start` is the action that begins it. */
+/** The situations, one at a time. `start` is the action that begins it. */
 function offers() {
-  const [free, ...scenes] = SCENES;
+  const scenes = SCENES.slice(1);
   const l = current();
   return [
-    { id: "free", title: free.title, about: `<span lang="${l.speech}">${l.hello}</span> ${l.tutor} is in ${l.place}, ready for whatever comes up.`, start: "talk", face: "calm" },
     { id: "surprise", title: "Random encounter", about: "Something unexpected happens to you, and you have to talk your way through it.", start: "surprise", face: "surprised" },
     { id: "listening", title: "Listening practice", about: `${l.tutor}'s words stay hidden until you have answered them or written them down.`, start: "listening", face: "curious" },
     ...scenes.map(({ id, title, short, goal }) => ({ id, title, short, about: goal, start: "talk", face: "happy" })),
@@ -152,29 +161,161 @@ function offers() {
 const offer = ({ id, about, start }) => `<p id="about">${about}</p>
   <div class="start">${arrow("back", "Previous situation")}<button class="primary" id="start" data-do="${start}" data-arg="${id}">${MIC}<span>Start</span></button>${arrow("on", "Next situation")}</div>`;
 
-function home() {
+const homeNotices = () => {
   const l = current();
+  return `${isSlow() ? `<p class="problem notice">Replies will be slow, because only ${placed()} run on the graphics card. <button data-do="go" data-arg="settings">What to do</button></p>` : ""}${lacksHearing() ? `<p class="notice">Orbish cannot hear ${l.name} yet, so you answer by typing. <button data-do="downloadHearing">Download listening for this PC, ${HEARING_SIZE[store.state.current]}</button></p>` : ""}`;
+};
+
+/** Today's plan, made anew each day. What is ticked off stays until then. */
+function todaysPlan() {
   const p = store.lang();
-  if (!p.level) {
-    return `${nav()}${poster([l.hello, l.intro], stage(), `<form class="begin" data-submit="begin">
-        <label>Your ${l.name} level<select id="level" name="level">${levelOptions("A1")}</select></label>
-        <label>Why are you learning it? (optional)<input id="goal" name="goal" maxlength="200" autocomplete="off"></label>
-        <button class="primary">Meet ${l.tutor}</button></form>`, l.speech)}`;
+  const { topics, minutes } = store.state;
+  if (p.plan?.day !== store.localDay()) {
+    p.plan = makePlan(p, minutes, topics);
+    store.save();
   }
-  const due = store.dueCards(p).length;
-  const mistakes = store.dueMistakes(p).length;
+  return p.plan;
+}
+
+/** Plans the rest of the day again, after a change of what the plan depends on. */
+function planAgain() {
+  for (const p of Object.values(store.state.languages)) p.plan = null;
+  const p = store.lang();
+  p.plan = makePlan(p, Math.max(5, store.state.minutes - store.minutesToday()), store.state.topics);
+}
+
+function planList() {
+  const { items } = todaysPlan();
+  return `<ol class="plan">${items.map((item, i) => `<li class="${item.done ? "done" : ""}"><button data-do="planned" data-arg="${i}" ${item.done ? "disabled" : ""}><i></i><span>${esc(planText(item, store.state.topics))}${item.done ? `<span class="unseen">, done</span>` : ""}</span><small>${item.minutes} min</small></button></li>`).join("")}</ol>`;
+}
+
+function today() {
+  const goal = store.state.minutes;
+  const spent = store.minutesToday();
+  const days = store.streak();
+  return `<div class="today"><p><b>${spent}</b> of ${goal} minutes today</p><progress max="${goal}" value="${Math.min(spent, goal)}" aria-label="Minutes today"></progress>
+    <p><b>${days}</b> ${days === 1 ? "day" : "days"} in a row</p></div>`;
+}
+
+/** Orby, ready to talk. */
+function home() {
+  const p = store.lang();
+  if (!store.state.welcomed || !p.level) return welcomeScreen();
+  return `${nav()}${homeNotices()}
+    ${poster(["Talk to", NAME], stage("idle", "happy"), `<div class="offer home">
+      <div class="due"><p class="tag">Your plan for today</p>${planList()}
+        ${p.pending ? `<button class="link" data-do="finishRecap">Write the recap of your last conversation</button>` : ""}</div>
+      <div id="offer"><button class="primary" id="start" data-do="talk" data-arg="free">${MIC}<span>Start</span></button>
+        <label class="level">${NAME} speaks at level<select id="level" data-change="level">${levelOptions(p.level)}</select></label></div>
+      <div class="focus">${today()}</div></div>`)}`;
+}
+
+function situationsScreen() {
   const all = offers();
   const pick = all.find((o) => o.id === picked);
-  return `${nav()}${isSlow() ? `<p class="problem notice">Replies will be slow, because only ${placed()} run on the graphics card. <button data-do="go" data-arg="settings">What to do</button></p>` : ""}${lacksHearing() ? `<p class="notice">Orbish cannot hear ${l.name} yet, so you answer by typing. <button data-do="downloadHearing">Download listening for this PC, ${HEARING_SIZE[store.state.current]}</button></p>` : ""}
-    ${poster(pick.title, stage("idle", pick.face), `<div class="offer">
-      <div class="due">
-        ${p.pending ? `<button class="link" data-do="finishRecap">Write the recap of your last conversation</button>` : ""}
-        ${mistakes ? `<button class="link" data-do="practise">${mistakes} ${mistakes === 1 ? "mistake" : "mistakes"} to practise</button>` : ""}
-        ${due ? `<button class="link" data-do="go" data-arg="review">${due} ${due === 1 ? "card" : "cards"} to review</button>` : ""}</div>
-      <div id="offer">${offer(pick)}</div>
-      <div class="focus">${p.focus ? `<p><span class="tag">Next to practise</span>${esc(p.focus)}</p>` : ""}</div></div>
+  return `${nav()}${homeNotices()}
+    ${poster(pick.title, stage("idle", pick.face), `<div class="offer"><div class="due"></div><div id="offer">${offer(pick)}</div><div class="focus"></div></div>
       <div class="picks">${all.map((o) => `<button data-do="pick" data-arg="${o.id}" aria-pressed="${o === pick}">${o.short ?? o.title}</button>`).join("")}</div>`)}`;
 }
+
+// ---- Welcome -----------------------------------------------------------------
+
+const MINUTES = [5, 10, 15, 20, 30, 45];
+const WELCOME = ["language", "topics", "minutes", "level"];
+
+const choices = (name, all, chosen) => `<div class="choices" role="group">${all.map(([id, label]) => `<button data-do="${name}" data-arg="${id}" aria-pressed="${chosen.includes(id)}">${label}</button>`).join("")}</div>`;
+
+/** The first questions, one at a time. Another language only needs its level. */
+function welcomeScreen() {
+  const s = store.state;
+  const l = current();
+  const p = store.lang();
+  const at = s.welcomed && !welcome.again ? "level" : WELCOME[welcome.at];
+  const [title, face, below] = {
+    language: [`Hi, I'm ${NAME}`, "happy", `<p>I will practise with you, aloud, every day. Which language first?</p>${languageBar()}
+      <label class="why">Why are you learning it? (optional)<input id="goal" data-change="goal" maxlength="200" autocomplete="off" value="${esc(p.goal)}"></label>`],
+    topics: ["What do you like?", "curious", `<p>Choose up to ${MOST_TOPICS}. They become lessons of their own, and something to talk about.</p>${choices("topic", Object.entries(TOPICS), s.topics)}`],
+    minutes: ["How long each day?", "calm", `<p>A little every day works better than much at once. You can change it at any time.</p>${choices("minutes", MINUTES.map((m) => [String(m), `${m} minutes`]), [String(s.minutes)])}`],
+    level: [`Your ${l.name} level?`, "curious", `<p>The lessons below your level will be open from the start. If you are not sure, take the test: about five minutes, aloud.</p>${choices("startAt", Object.entries(LEVELS).map(([id, label]) => [id, `<b>${id}</b> ${label}`]), [welcome.level ?? p.lessonLevel ?? p.level])}`],
+  }[at];
+  const last = at === "level";
+  const ready = !last || (welcome.level ?? p.lessonLevel ?? p.level);
+  return `${s.welcomed ? nav() : header()}<div class="card-page">${stage("idle", face)}<div class="body welcome">
+    <h1>${title}</h1>${below}
+    <div class="row">${at !== "language" && !(s.welcomed && !welcome.again) ? `<button class="quiet" data-do="welcomeBack">Back</button>` : ""}
+      ${last ? `<button class="quiet" data-do="levelTest">Take the test</button>` : ""}
+      <button class="primary" data-do="welcomeOn" ${ready ? "" : "disabled"}>${last ? "Start" : "Next"}</button></div></div></div>`;
+}
+
+// ---- Lessons -----------------------------------------------------------------
+
+function lessonsScreen() {
+  const p = store.lang();
+  chosen ??= nextLesson(p, store.state.topics)?.id ?? COURSE[0].id;
+  if (!allLessons(store.state.topics).some((l) => l.id === chosen)) chosen = COURSE[0].id;
+  return `${nav()}<div class="lessons"><h1 class="unseen">Lessons</h1><div class="field" id="map" tabindex="-1">${treeView(p, store.state.topics, chosen)}</div><aside id="lesson">${lessonPanel()}</aside></div>`;
+}
+
+function lessonPanel() {
+  const p = store.lang();
+  const lesson = findLesson(chosen, store.state.topics);
+  const state = lessonState(p, lesson);
+  const kept = p.lessons[lesson.id];
+  const place = lesson.topic ? "your topic" : `lesson ${COURSE.filter((l) => l.level === lesson.level).findIndex((l) => l.id === lesson.id) + 1}`;
+  return `<div class="stack"><p class="tag">${lesson.level}, ${place}</p><h2>${esc(lesson.title)}</h2><p>${esc(lesson.goal)}</p>
+    ${state === "locked" ? `<p class="soft">Finish ${esc(opener(lesson).title)} to unlock it.</p>` : kept?.learned
+      ? `<button class="primary" data-do="useLesson" data-arg="${lesson.id}">${state === "done" ? "Do the situation again" : "Use the phrases now"}</button><button class="quiet" data-do="lesson" data-arg="${lesson.id}">Learn the phrases again</button>`
+      : `<button class="primary" data-do="lesson" data-arg="${lesson.id}">Start, about 10 minutes</button>`}
+    ${state === "done" ? `<p class="soft">Finished on ${store.localDay(kept.done)}.</p>` : ""}</div>
+    <div class="stack foot"><label>Your lessons start at<select id="lessonLevel" data-change="lessonLevel">${levelOptions(startLevel(p))}</select></label><button class="link" data-do="levelTest">Take the level test</button></div>`;
+}
+
+function quizScreen() {
+  return `${header(`<button data-do="go" data-arg="${quiz.from}">Leave</button>`, `<span class="soft">${quiz.kind === "test" ? `${current().name} level test` : esc(quiz.lesson.title)}</span>`)}<div class="card-page">${stage(quiz.mood, quiz.face)}<div class="body" id="quiz">${quiz.kind === "test" ? testing() : learning()}</div></div>`;
+}
+
+function testing() {
+  const { test } = quiz;
+  if (test.result) return `<h1>${test.result}</h1><p>${LEVELS[test.result]}. ${test.result === COURSE[0].level ? "You begin with the first lesson." : "The lessons below it will be open."} This rests on ${test.asked} short sentences, so choose another level if it feels wrong.</p>
+    ${choices("startAt", Object.keys(LEVELS).map((id) => [id, id]), [welcome.level ?? test.result])}
+    <div class="row"><button class="primary" id="next" data-do="acceptLevel">Start at ${welcome.level ?? test.result}</button></div>`;
+  return `<div class="stack"><p class="tag">Say in ${current().name}. Sentence ${test.asked + 1}</p><h1 class="ask">${esc(question(test).english)}</h1></div>
+    ${answering(quiz, "sayQuiz", "quiz")}<button class="link" data-do="pass" ${quiz.mood === "thinking" ? "disabled" : ""}>I don't know</button>`;
+}
+
+function learning() {
+  const { run, lesson, error, mood } = quiz;
+  const { speech, name } = current();
+  if (!run) return error
+    ? `<h1>No lesson yet</h1><p class="problem">${esc(error)}</p><button class="primary" data-do="lesson" data-arg="${lesson.id}">Try again</button>`
+    : `<h1>Writing your lesson</h1><p class="soft">${lesson.topic ? `Phrases about ${esc(topicText(lesson.topic))}.` : ""}</p>`;
+  const now = step(run);
+  if (!now) return `<p class="tag">${run.first} of ${run.asked} recalled at the first try</p><h1>Now use them</h1><p>${esc(lesson.goal)}</p><p class="soft">${NAME} plays ${esc(lesson.role)}.</p>
+    <div class="row"><button class="quiet" data-do="go" data-arg="lessons">Later</button><button class="primary" id="next" data-do="useLesson" data-arg="${lesson.id}">${MIC}Start</button></div>`;
+  const { phrase, kind } = now;
+  if (kind === "learn") {
+    const count = run.queue.filter((x) => x.kind === "learn").length;
+    const on = mood === "listening";
+    return `<p class="tag">New phrase ${run.at + 1} of ${count}. Listen, then say it.</p>
+      <div class="stack"><p class="ask" lang="${speech}">${quiz.units ? marked(quiz.units, store.state.current === "zh") : esc(phrase.answer)}</p>${phrase.pinyin ? `<p class="pinyin">${esc(phrase.pinyin)}</p>` : ""}<p class="soft">${esc(phrase.english)}</p></div>
+      <p class="live" id="live">${esc(on ? quiz.partial || "Listening" : quiz.units ? (quiz.units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : "")}</p>
+      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayQuiz" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space">${MIC}</button>` : ""}<button class="primary" id="next" data-do="quizOn">Next</button></div>`;
+  }
+  const left = run.queue.length - run.at;
+  return `<p class="soft">From memory, ${left} to go</p>
+    <div class="stack"><p class="tag">Say in ${name}</p><h1 class="ask">${esc(phrase.english)}</h1></div>
+    ${run.verdict ? `<div class="fix">${run.verdict.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${run.verdict.right || !quiz.said ? esc(run.verdict.better) : amended(quiz.said, run.verdict.better)}</p>
+        ${run.verdict.pinyin ? `<p class="pinyin">${esc(run.verdict.pinyin)}</p>` : ""}${run.verdict.why ? `<p>${esc(run.verdict.why)}</p>` : ""}${run.verdict.right ? "" : `<p class="soft">It comes back at the end.</p>`}</div>
+      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button><button class="primary" id="next" data-do="quizOn">Next</button></div>`
+      : `${run.hint ? `<div class="fix"><p class="better" lang="${speech}">${blur(run.hint.said, run.hint.better)}</p><p class="soft">${tryAgain(run.hint)}</p></div>` : ""}
+      ${answering(quiz, "sayQuiz", "quiz")}<button class="link" data-do="pass" ${mood === "thinking" ? "disabled" : ""}>Show me</button>`}`;
+}
+
+/** Points to the mistake without giving the answer away. */
+const tryAgain = ({ said, better }) => {
+  const off = mark(said, compare(said, better, store.state.current)).some((piece) => piece.off);
+  return off ? "Not yet. Put the marked words right." : "Not yet. Something is missing.";
+};
 
 /** Brings a name in the row of situations into view. Moves the row only, never the page. */
 function showPick(button) {
@@ -199,17 +340,17 @@ function pick(id) {
   setStage($("#stage"), "idle", o.face);
 }
 
-function step(way) {
+function stepOffer(way) {
   const ids = offers().map((o) => o.id);
   pick(ids[(ids.indexOf(picked) + Number(way) + ids.length) % ids.length]);
 }
 
 function encounterScreen() {
   const { busy, error, scene } = encounter;
-  if (busy) return `${back()}${poster("Making up an encounter", stage("thinking"), `<p class="soft">Somewhere in ${current().place}.</p>`)}`;
-  if (error) return `${back()}${poster("No encounter yet", stage("idle", "broken"), `<p class="problem">${esc(error)}</p><button class="primary" data-do="another">Try again</button>`)}`;
+  if (busy) return `${back("situations")}${poster("Making up an encounter", stage("thinking"), `<p class="soft">Somewhere in ${current().place}.</p>`)}`;
+  if (error) return `${back("situations")}${poster("No encounter yet", stage("idle", "broken"), `<p class="problem">${esc(error)}</p><button class="primary" data-do="another">Try again</button>`)}`;
   const last = scene.person.met.at(-1);
-  return `${back()}${poster(scene.title, stage("idle", "curious"), `<div class="offer">
+  return `${back("situations")}${poster(scene.title, stage("idle", "curious"), `<div class="offer">
     <div class="due"><p><span class="tag">${last ? `You meet ${esc(scene.person.name)} again` : "Random encounter"}</span>${esc(scene.situation)}</p></div>
     <div class="start"><button class="primary" data-do="meet">${MIC}Start</button><button class="quiet" data-do="another">Another one</button></div>
     <div class="focus"><p><span class="tag">Your aim</span>${esc(scene.goal)}</p>${last ? `<p><span class="tag">Last time</span>${esc(toYou(last.memory))}</p>` : ""}</div></div>`)}`;
@@ -313,7 +454,17 @@ function amended(said, better) {
   return pieces.map(({ kind, text }) => (TAGS[kind] ? `<${TAGS[kind]}>${esc(text)}</${TAGS[kind]}>` : esc(text))).join("");
 }
 
+/** In a lesson the learner tries to put a mistake right before the answer is shown. */
+const isClosed = (fix) => talk.scene.lesson && !fix.open;
+
+function closedCorrection(fix, index) {
+  return `<div class="fix"><p class="better" lang="${current().speech}">${blur(fix.said, fix.better)}</p><p class="soft">${tryAgain(fix)}</p>
+    <div class="links">${canListen() ? `<button data-do="tryFix" data-arg="${index}">Say it again</button>` : ""}<button data-do="openFix" data-arg="${index}">Show the answer</button></div>
+    ${canListen() ? "" : `<form class="type" data-submit="fix"><input id="fixed" name="fixed" aria-label="Your sentence, put right" placeholder="Write it again" autocomplete="off" lang="${current().speech}"><button class="quiet">Check</button></form>`}</div>`;
+}
+
 function correction(fix, index) {
+  if (isClosed(fix)) return closedCorrection(fix, index);
   const tries = fix.result
     ? `<p lang="${current().speech}">${marked(fix.result, store.state.current === "zh")}</p>
        <p class="small soft">${fix.result.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized."}</p>${fix.reading ? READING : fix.tones ? tonesView(fix.tones, current().tutor) : ""}`
@@ -329,7 +480,7 @@ function controls() {
   const on = t.mood === "listening";
   const off = busy ? "disabled" : "";
   const newest = t.lines.findLastIndex((x) => x.who !== "me" && x.ready);
-  const status = on ? t.partial || "Listening" : busy ? `${t.scene.person?.name ?? current().tutor} is thinking` : t.done ? "You did it. Carry on, or press End for your recap." : "";
+  const status = on ? t.partial || "Listening" : busy ? `${t.scene.person?.name ?? current().tutor} is thinking` : t.done ? (t.scene.lesson ? "You did it. Press End to finish the lesson." : "You did it. Carry on, or press End for your recap.") : "";
   return `
     ${t.problem ? `<div class="row"><p class="problem">${esc(t.problem)}</p><button class="quiet" data-do="retry">Try again</button></div>` : ""}
     <p class="live ${on && t.partial ? "words" : ""}" id="live">${esc(status)}</p>
@@ -343,11 +494,12 @@ function recapScreen() {
   const top = nav(`<span>${current().name}</span>`);
   if (recap.busy) return `${top}${poster("Writing your recap", stage("thinking"), `<p class="soft">${current().tutor} is going over the conversation.</p>`)}`;
   if (recap.error) return `${top}${poster("No recap yet", stage("idle", "broken"), `<p class="problem">${esc(recap.error)}</p><div class="row"><button class="primary" data-do="finishRecap">Try again</button><button class="quiet" data-do="go" data-arg="home">Later</button></div>`)}`;
-  return `${top}${poster("Well said", stage("idle", "proud"), `<div class="recap">
+  const { lesson, passed, opened } = recap;
+  return `${top}${poster(!lesson ? "Well said" : passed ? "Lesson complete" : "Almost there", stage("idle", lesson && !passed ? "calm" : "proud"), `${opened?.length ? `<p><span class="tag">Unlocked</span>${esc(opened.join(", "))}</p>` : lesson && !passed ? "<p>The aim was not reached yet, so the lesson stays open.</p>" : ""}<div class="recap">
     <div><h2>Went well</h2><p>${esc(r.went_well)}</p><p class="soft">${esc(r.summary)}</p></div>
     <div><h2>Next time</h2><p>${esc(r.next_focus)}</p>${r.memory ? `<p class="soft">What ${esc(recap.person.name)} will remember: ${esc(toYou(r.memory))}</p>` : ""}</div>
     ${r.cards.length ? `<div><h2>New cards</h2><ul>${r.cards.map((c) => `<li><b lang="${current().speech}">${esc(c.front)}</b> ${c.pinyin ? `<span class="pinyin">${esc(c.pinyin)}</span>` : ""} <span class="soft">${esc(c.back)}</span></li>`).join("")}</ul></div>` : ""}</div>
-    <button class="primary" data-do="go" data-arg="home">Done</button>`)}`;
+    <div class="row">${lesson && !passed ? `<button class="quiet" data-do="useLesson" data-arg="${lesson}">Try the situation again</button>` : ""}${lesson ? `<button class="primary" data-do="go" data-arg="lessons">To the lessons</button>` : `<button class="primary" data-do="go" data-arg="home">Done</button>`}</div>`)}`;
 }
 
 function practiseScreen() {
@@ -366,16 +518,17 @@ function practising() {
     ? `<p class="tag">You said. Now say it right.</p><p class="ask" lang="${speech}">${blur(d.mistake.said, d.mistake.better)}</p>`
     : `<p class="tag">Say in ${current().name}</p><h1 class="ask">${esc(item.english)}</h1>`;
   return `<p class="soft">${esc(d.mistake.pattern)}, <span>${d.written ? `${d.at + 1} of ${d.items.length}` : `sentence ${d.at + 1}`}</span></p>
-    ${d.verdict && item.english === undefined ? "" : `<div class="stack">${task}</div>`}${d.verdict ? verdict(d) : answering(d)}`;
+    ${d.verdict && item.english === undefined ? "" : `<div class="stack">${task}</div>`}${d.verdict ? verdict(d) : answering(d, "sayExercise", "exercise")}`;
 }
 
-function answering(d) {
+/** The microphone and the box for an answer. `say` and `submit` name what they do. */
+function answering(d, say, submit) {
   const on = d.mood === "listening";
   const busy = d.mood === "thinking";
   return `${d.problem ? `<p class="problem">${esc(d.problem)}</p>` : ""}
     <p class="live" id="live">${esc(on ? d.partial || "Listening" : busy ? "Checking" : "")}</p>
-    <div class="row">${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayExercise" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${busy ? "disabled" : ""}>${MIC}</button>` : ""}
-      <form class="type" data-submit="exercise"><input id="exercise" name="exercise" aria-label="Type your answer" placeholder="Or type it" autocomplete="off" lang="${current().speech}" value="${esc(d.said ?? "")}" ${busy ? "disabled" : ""}><button class="quiet" ${busy ? "disabled" : ""}>Check</button></form></div>`;
+    <div class="row">${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="${say}" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${busy ? "disabled" : ""}>${MIC}</button>` : ""}
+      <form class="type" data-submit="${submit}"><input id="exercise" name="exercise" aria-label="Type your answer" placeholder="Or type it" autocomplete="off" lang="${current().speech}" value="${esc(d.said ?? "")}" ${busy ? "disabled" : ""}><button class="quiet" ${busy ? "disabled" : ""}>Check</button></form></div>`;
 }
 
 function verdict({ verdict: v, said }) {
@@ -404,7 +557,7 @@ function reviewScreen() {
   const [card] = store.dueCards(store.lang());
   if (!card) {
     const count = store.lang().cards.length;
-    return `${nav()}${poster("Nothing due", stage("idle", review?.face), `<p class="soft">${count ? `All ${count} ${current().name} cards are resting. They come back when it is time.` : "Cards appear here after each conversation."}</p>`)}`;
+    return `${nav()}${poster("Nothing due", stage("idle", review?.face), `<p class="soft">${count ? `All ${count} ${current().name} cards are resting. They come back when it is time.` : "Cards appear here after each lesson and conversation."}</p>`)}`;
   }
   const { speech } = current();
   return `${nav()}<div class="card-page">${stage("idle", review?.face)}<div class="body">
@@ -425,15 +578,16 @@ function progressScreen() {
       ${p.settled.length ? `<h2 class="later">Put right</h2><ul>${p.settled.slice(-10).reverse().map((m) => `<li><b>${esc(m.pattern)}</b> <span class="soft small">${store.localDay(m.at)}</span><br>${esc(m.better)}</li>`).join("")}</ul>` : ""}</div>
     <div><h2>What ${current().tutor} remembers</h2>${p.facts.length ? `<ul>${p.facts.map((f, i) => `<li class="row"><span class="grow">${esc(f)}</span><button class="danger" data-do="forget" data-arg="${i}">Forget</button></li>`).join("")}</ul>` : `<p class="soft">Nothing yet.</p>`}</div>
     <div><h2>People you have met</h2>${p.people.length ? `<ul>${p.people.map((who, i) => `<li><b>${esc(who.name)}</b>, ${esc(who.role)}<br><span class="soft">${esc(toYou(who.met.at(-1).memory))}</span><div class="row"><button class="link" data-do="meetAgain" data-arg="${i}">Meet again</button><button class="danger" data-do="forgetPerson" data-arg="${i}">Forget</button></div></li>`).join("")}</ul>` : `<p class="soft">Nobody yet. Random encounters bring them.</p>`}</div>
-    <div><h2>Conversations</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(s.title)}</b> <span class="soft small">${store.localDay(s.at)}, ${Math.max(1, Math.round(s.minutes))} min</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">None yet.</p>`}</div></div></div></div>`;
+    <div><h2>What you did</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(s.title)}</b> <span class="soft small">${store.localDay(s.at)}, ${Math.max(1, Math.round(s.minutes))} min</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">None yet.</p>`}</div></div></div></div>`;
 }
 
 function settingsScreen() {
   const s = store.state;
   const p = store.lang();
   return `${nav()}<div class="page"><div class="wide"><h1>Settings</h1><div class="columns"><div class="stack">
-    <label>${current().name} level<select id="setLevel" data-change="level">${p.level ? "" : `<option value="" selected disabled>Not set</option>`}${levelOptions(p.level)}</select></label>
+    <label>${current().name} level for free talking<select id="setLevel" data-change="level">${p.level ? "" : `<option value="" selected disabled>Not set</option>`}${levelOptions(p.level)}</select></label>
     <label>Why you are learning ${current().name}<input id="setGoal" data-change="goal" maxlength="200" value="${esc(p.goal)}"></label>
+    <button class="quiet" data-do="welcomeAgain">Change topics, daily minutes and lesson level</button>
     <label>Speaking speed<select id="rate" data-change="rate">${[[0.7, "Slow"], [0.9, "Unhurried"], [1, "Normal"], [1.15, "Fast"]].map(([v, n]) => `<option value="${v}" ${v === s.rate ? "selected" : ""}>${n}</option>`).join("")}</select></label>
     <label>Your answer ends after a silence of<select id="pause" data-change="pause">${[[1000, "1 second"], [1500, "1.5 seconds"], [2200, "2.2 seconds"], [3500, "3.5 seconds"]].map(([v, n]) => `<option value="${v}" ${v === s.pause ? "selected" : ""}>${n}</option>`).join("")}</select></label>
     <label class="check"><input id="handsFree" type="checkbox" data-change="handsFree" ${s.handsFree ? "checked" : ""}>Hands-free: listen as soon as the tutor stops</label>
@@ -441,7 +595,7 @@ function settingsScreen() {
     <label class="check"><input id="motion" type="checkbox" data-change="motion" ${s.motion ? "checked" : ""}>Moving orb: its light and outline change</label>
     <label>${current().name} voice<select id="voice" data-change="voice">${voiceOptions()}</select></label>
     <button class="quiet" data-do="tryVoice">Hear this voice</button>
-    ${ownVoices === "missing" ? `<button class="quiet" data-do="downloadVoices">Download the tutors' own voices, ${VOICES_SIZE}</button>` : ""}
+    ${ownVoices === "missing" ? `<button class="quiet" data-do="downloadVoices">Download ${NAME}'s own voices, ${VOICES_SIZE}</button>` : ""}
     ${lacksHearing() ? `<button class="quiet" data-do="downloadHearing">Download ${current().name} listening, ${HEARING_SIZE[store.state.current]}</button>` : ""}
     <label>Language model<select id="model" data-change="model">${Object.entries(MODELS).map(([id, m]) => `<option value="${id}" ${id === s.model ? "selected" : ""}>${m.name} · ${m.note}</option>`).join("")}</select></label>
     </div><div class="stack">
@@ -461,13 +615,21 @@ const voiceOptions = () => {
 
 let eraseArmed = false;
 
-const SCREENS = { setup: setupScreen, home, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, settings: settingsScreen };
+const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: situationsScreen, lessons: lessonsScreen, quiz: quizScreen, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, settings: settingsScreen };
 
 function render() {
   app.innerHTML = SCREENS[view]();
   enliven($("#stage"), store.state.motion);
   if (view === "talk") scrollDown();
-  if (view === "home") showPick($(".picks [aria-pressed=true]"));
+  if (view === "situations") showPick($(".picks [aria-pressed=true]"));
+  if (view === "lessons") showNode();
+}
+
+/** Brings the chosen lesson into the middle of the map. */
+function showNode() {
+  const node = $(".node[aria-pressed=true]");
+  const map = $("#map");
+  if (node) map.scrollLeft = node.offsetLeft - map.clientWidth / 2;
 }
 
 const scrollDown = () => {
@@ -496,7 +658,7 @@ function refreshTalk() {
   if (view !== "talk") return;
   setStage($("#stage"), talk.mood, talk.face);
   const { scrollTop } = $("#lines");
-  const restore = keepTyping("typed", "heard");
+  const restore = keepTyping("typed", "heard", "fixed");
   $("#talk").dataset.words = amountOfWords();
   $("#lines").innerHTML = lines();
   $("#history").textContent = historyLabel();
@@ -530,7 +692,7 @@ async function surprise(wish = {}) {
 function startTalk(scene, hide = false) {
   talk = {
     scene,
-    system: systemPrompt(store.state.current, store.lang(), scene),
+    system: systemPrompt(store.state.current, { ...store.lang(), topics: store.state.topics, ...(scene.level && { level: scene.level }) }, scene),
     messages: [{ role: "user", content: OPENING }],
     lines: [],
     mood: "thinking",
@@ -545,6 +707,7 @@ function startTalk(scene, hide = false) {
     complicatedAt: 0, // the answer that the complication followed
     follow: true, // keep the newest line in view; off while practising an older one
     startedAt: Date.now(),
+    clock: newClock(),
     abort: new AbortController(),
   };
   go("talk");
@@ -675,7 +838,7 @@ async function tutorAnswers() {
       refreshTalk();
     }
     await settle(t);
-    if (live(t) && result === "done" && store.state.handsFree && canListen() && t.mood === "idle" && !$("#typed")?.value && document.activeElement !== $("#heard")) listenForAnswer();
+    if (live(t) && result === "done" && store.state.handsFree && canListen() && !(mine?.fix && isClosed(mine.fix)) && t.mood === "idle" && !$("#typed")?.value && document.activeElement !== $("#heard")) listenForAnswer();
   } catch (error) {
     if (!live(t) || error.name === "AbortError") return;
     voice.stopSpeaking();
@@ -715,7 +878,11 @@ function complicate(t) {
 
 async function answer(text, recording) {
   const t = talk;
-  t.lines.forEach((x) => (x.shown = true));
+  touch(t.clock);
+  for (const x of t.lines) {
+    x.shown = true;
+    if (x.fix) x.fix.open = true;
+  }
   t.lines.push({ who: "me", text, recording });
   setMood("thinking");
   // The learner may answer the first sentence before the reply is all written.
@@ -790,11 +957,14 @@ function closeTalk() {
   if (!spokenTurns.length) return go("home");
 
   const p = store.lang();
-  const session = { at: t.startedAt, minutes: (Date.now() - t.startedAt) / 60000, title: t.scene.title, summary: "" };
-  p.sessions.push(session);
+  const { lesson } = t.scene;
+  const passed = Boolean(lesson && t.done);
+  const opened = passed ? finishLesson(lesson) : [];
+  keep({ at: t.startedAt, minutes: touch(t.clock), title: t.scene.title, kind: lesson ? (passed ? "use" : "tried") : "talk", lesson });
   p.pending = {
     at: t.startedAt,
     title: t.scene.title,
+    ...(lesson && { lesson, aim: t.scene.goal, passed, opened }),
     person: t.scene.person && { name: t.scene.person.name, role: t.scene.person.role },
     turns: t.lines.map((x) => ({ who: x.who === "me" ? "learner" : "tutor", text: x.text, fix: x.fix })),
   };
@@ -806,13 +976,13 @@ async function finishRecap() {
   const p = store.lang();
   const { current: id } = store.state;
   const { pending } = p;
-  const mine = (recap = { busy: true, person: pending.person });
+  const mine = (recap = { busy: true, person: pending.person, lesson: pending.lesson, passed: pending.passed, opened: pending.opened });
   go("recap");
   try {
     const result = await writeRecap({
       ...request(),
       profile: p,
-      scene: { title: pending.title ?? SCENES.find((s) => s.id === pending.sceneId).title }, // before 0.8.0 only the id was kept
+      scene: { title: pending.title ?? SCENES.find((s) => s.id === pending.sceneId).title, aim: pending.passed ? undefined : pending.aim }, // before 0.8.0 only the id was kept
       person: pending.person,
       turns: pending.turns,
     });
@@ -823,6 +993,11 @@ async function finishRecap() {
     store.addCards(p, result.cards);
     const session = p.sessions.find((s) => s.at === pending.at);
     if (session) session.summary = result.summary;
+    // The tutor may have missed that the aim was reached. The recap has read everything again.
+    if (result.reached) {
+      Object.assign(mine, { passed: true, opened: finishLesson(pending.lesson) });
+      tick(todaysPlan(), "use", { lesson: pending.lesson });
+    }
     p.pending = null;
     store.save();
     Object.assign(mine, { busy: false, result });
@@ -837,15 +1012,17 @@ async function finishRecap() {
 
 function startPractice(mistake) {
   leavePractice();
-  drill = { ...newDrill(mistake, store.state.current), mood: "idle", face: "calm", partial: "", problem: "", error: "", said: "", abort: new AbortController() };
+  drill = { ...newDrill(mistake, store.state.current), mood: "idle", face: "calm", partial: "", problem: "", error: "", said: "", abort: new AbortController(), clock: newClock(), startedAt: Date.now() };
   go("practise");
   moreExercises();
 }
 
 function leavePractice() {
   if (!drill) return;
-  drill.abort.abort();
+  const d = drill;
   drill = null;
+  d.abort.abort();
+  if (d.at && !d.grade) keep({ at: d.startedAt, minutes: touch(d.clock), title: "Practice of a mistake", kind: "left", finished: false });
   voice.cancelListening();
   voice.stopSpeaking();
 }
@@ -882,36 +1059,41 @@ async function moreExercises() {
   refreshPractice();
 }
 
-function sayExercise() {
-  const d = drill;
-  if (voice.isListening()) return voice.finishListening();
-  if (d.mood !== "idle" || d.verdict || !d.items[d.at]) return;
-  const mine = () => drill === d;
+/** Records one answer for an exercise `d`, as long as it is `mine()`, and passes it to `use`. */
+function listenInto(d, mine, refresh, use) {
   sounds.hush();
   Object.assign(d, { partial: "", problem: "", said: "" });
   voice.listen(store.state.current, store.state.pause, {
     onListening: () => {
       if (!mine()) return;
       d.mood = "listening";
-      refreshPractice();
+      refresh();
     },
     onPartial: (text) => {
       if (!mine()) return;
       d.partial = text;
       if (text && $("#live")) $("#live").textContent = text;
     },
-    onHeard: (text) => mine() && checkExercise(text),
+    onHeard: (text) => mine() && use(text),
     onError: (message) => {
       if (!mine()) return;
       d.mood = "idle";
-      refreshPractice();
+      refresh();
       toast(message);
     },
   });
 }
 
+function sayExercise() {
+  const d = drill;
+  if (voice.isListening()) return voice.finishListening();
+  if (d.mood !== "idle" || d.verdict || !d.items[d.at]) return;
+  listenInto(d, () => drill === d, refreshPractice, checkExercise);
+}
+
 async function checkExercise(said) {
   const d = drill;
+  touch(d.clock);
   Object.assign(d, { said, problem: "", mood: "thinking", face: "calm" });
   refreshPractice();
   try {
@@ -941,7 +1123,7 @@ function goOn() {
     const { current: id } = store.state;
     d.passed = isPassed(d);
     d.grade = store.gradeMistake(p, d.mistake, d.passed, id);
-    store.save();
+    keep({ at: d.startedAt, minutes: touch(d.clock), title: "Practice of a mistake", kind: "mistake" });
     d.face = d.passed ? "proud" : "wink";
     if (d.passed) signal("done");
   } else if (!d.items[d.at]) {
@@ -954,6 +1136,243 @@ function goOn() {
 async function hear(text) {
   const { current: id, voices, rate } = store.state;
   if ((await voice.speak(text, id, { rate, voiceName: voices[id] })) === "missing") noVoice();
+}
+
+// ---- Lessons and the level test ------------------------------------------------
+
+const newQuiz = (kind, more) => ({ kind, from: "lessons", mood: "idle", face: "calm", partial: "", problem: "", said: "", error: "", units: null, abort: new AbortController(), clock: newClock(), startedAt: Date.now(), ...more });
+
+/** Keeps what was done, for the minutes, the streak and the plan. */
+function keep({ at, minutes, title, kind, finished = true, lesson }) {
+  const p = store.lang();
+  const session = { at, minutes, title, summary: "", kind, finished };
+  p.sessions.push(session);
+  if (finished) tick(todaysPlan(), kind, { lesson });
+  store.save();
+  return session;
+}
+
+/** The phrases of a lesson, which the model writes once for each lesson on a topic. */
+async function phrasesOf(lesson, signal) {
+  const p = store.lang();
+  if (lesson.phrases) return lesson.phrases[store.state.current];
+  const kept = p.lessons[lesson.id]?.phrases;
+  if (kept) return kept;
+  const phrases = usable(await writePhrases({ ...request(signal), profile: p, lesson }), store.state.current);
+  if (!phrases) throw new TutorError("The model wrote too few usable phrases.");
+  p.lessons[lesson.id] = { ...p.lessons[lesson.id], phrases };
+  store.save();
+  return phrases;
+}
+
+async function startLesson(id) {
+  leaveQuiz();
+  const lesson = findLesson(id, store.state.topics);
+  const from = view === "home" ? "home" : "lessons";
+  chosen = id;
+  const q = (quiz = newQuiz("lesson", { lesson, from }));
+  const written = !lesson.phrases && !store.lang().lessons[id]?.phrases;
+  if (written) q.mood = "thinking";
+  go("quiz");
+  try {
+    q.phrases = await phrasesOf(lesson, q.abort.signal);
+    if (quiz !== q) return;
+    q.run = newRun(q.phrases, earlierPhrases(store.lang(), store.state.current, id));
+    q.clock = newClock();
+    q.mood = "idle";
+    refreshQuiz();
+    hear(step(q.run).phrase.answer);
+  } catch (error) {
+    if (quiz !== q || error.name === "AbortError") return;
+    Object.assign(q, { mood: "idle", face: "broken", error: wentWrong(error) });
+    refreshQuiz();
+  }
+}
+
+function startTest() {
+  leaveQuiz();
+  welcome.level = null;
+  quiz = newQuiz("test", { test: newTest(store.state.current), from: view === "lessons" ? "lessons" : "home" });
+  go("quiz");
+}
+
+function leaveQuiz() {
+  if (!quiz) return;
+  const q = quiz;
+  quiz = null;
+  q.abort.abort();
+  voice.cancelListening();
+  voice.stopSpeaking();
+  // What was not finished still took its time.
+  if (!q.recorded && (q.run?.at || q.test?.asked)) keep({ at: q.startedAt, minutes: touch(q.clock), title: q.lesson?.title ?? "Level test", kind: "left", finished: false });
+}
+
+function refreshQuiz() {
+  if (view !== "quiz") return;
+  const restore = keepTyping("exercise");
+  setStage($("#stage"), quiz.mood, quiz.face);
+  $("#quiz").innerHTML = quiz.kind === "test" ? testing() : learning();
+  restore();
+}
+
+function sayQuiz() {
+  const q = quiz;
+  const now = q.run && step(q.run);
+  if (voice.isListening()) return voice.finishListening();
+  if (q.mood !== "idle" || q.run?.verdict || (q.kind === "test" ? q.test.result : !now)) return;
+  q.units = null;
+  q.typed = false;
+  listenInto(q, () => quiz === q, refreshQuiz, (text) => {
+    if (now?.kind !== "learn") return checkQuiz(text);
+    touch(q.clock);
+    q.units = compare(now.phrase.answer, text, store.state.current);
+    const all = q.units.every((u) => u.heard);
+    Object.assign(q, { mood: "idle", face: all ? "happy" : "wink" });
+    refreshQuiz();
+    signal(all ? "right" : "wrong");
+  });
+}
+
+async function checkQuiz(said) {
+  const q = quiz;
+  const { run, test } = q;
+  touch(q.clock);
+  Object.assign(q, { said, problem: "", mood: "thinking", face: "calm" });
+  refreshQuiz();
+  try {
+    const phrase = test ? question(test) : step(run).phrase;
+    const result = await judge({ ...request(q.abort.signal), exercise: phrase, said });
+    if (quiz !== q) return;
+    if (test) return graded(result.right);
+    const how = answered(run, { ...result, said });
+    if (how === "try") q.said = "";
+    Object.assign(q, { mood: "idle", face: how === "right" ? "happy" : how === "try" ? "curious" : "wink" });
+    if ($("#exercise")) $("#exercise").value = "";
+    refreshQuiz();
+    if (how === "try") focusAnswer();
+    else $("#next")?.focus();
+    await signal(how === "right" ? "right" : "wrong");
+    if (how === "shown" && quiz === q && run.verdict) hear(run.verdict.better);
+  } catch (error) {
+    if (quiz !== q || error.name === "AbortError") return;
+    Object.assign(q, { mood: "idle", face: "broken", problem: wentWrong(error) });
+    refreshQuiz();
+  }
+}
+
+/** Puts the cursor in the box for those who type. Otherwise the space bar must reach the microphone. */
+function focusAnswer() {
+  if (quiz.typed || !canListen()) $("#exercise")?.focus({ preventScroll: true });
+}
+
+/** Goes on with the test. It does not say what was right, so that nobody loses heart. */
+function graded(right) {
+  const q = quiz;
+  gradeTest(q.test, right);
+  Object.assign(q, { mood: "idle", face: "calm", said: "", problem: "" });
+  if ($("#exercise")) $("#exercise").value = "";
+  if (q.test.result) {
+    q.face = "proud";
+    q.recorded = true;
+    keep({ at: q.startedAt, minutes: touch(q.clock), title: "Level test", kind: "test" });
+    signal("done");
+  }
+  refreshQuiz();
+  if (q.test.result) $("#next").focus();
+  else focusAnswer();
+}
+
+function pass() {
+  const q = quiz;
+  if (q.mood === "thinking") return;
+  voice.cancelListening();
+  touch(q.clock);
+  q.mood = "idle";
+  if (q.test) return graded(false);
+  const { hint } = q.run;
+  q.said = hint?.said ?? "";
+  shown(q.run, hint ?? undefined);
+  refreshQuiz();
+  $("#next")?.focus();
+  hear(q.run.verdict.better);
+}
+
+function quizOn() {
+  const q = quiz;
+  voice.cancelListening();
+  voice.stopSpeaking();
+  sounds.hush();
+  touch(q.clock);
+  advance(q.run);
+  Object.assign(q, { mood: "idle", face: "calm", said: "", problem: "", units: null });
+  if ($("#exercise")) $("#exercise").value = "";
+  const now = step(q.run);
+  if (!now) {
+    const p = store.lang();
+    p.lessons[q.lesson.id] = { ...p.lessons[q.lesson.id], learned: Date.now() };
+    store.addPhrases(p, q.phrases);
+    q.recorded = true;
+    q.face = "proud";
+    keep({ at: q.startedAt, minutes: touch(q.clock), title: `${q.lesson.title}: phrases`, kind: "learn", lesson: q.lesson.id });
+    signal("done");
+  }
+  refreshQuiz();
+  if (!now) return $("#next").focus();
+  if (now.kind === "learn") hear(now.phrase.answer);
+  else focusAnswer();
+}
+
+/** The second half of a lesson: a situation that calls for its phrases. */
+async function useLesson(id) {
+  leaveQuiz();
+  const lesson = findLesson(id, store.state.topics);
+  chosen = id;
+  const phrases = (await phrasesOf(lesson)).map((x) => x.answer);
+  startTalk({ id: "lesson", lesson: id, title: lesson.title, goal: lesson.goal, role: lesson.role, level: lesson.level, phrases });
+}
+
+/** Marks a lesson as finished, and says what that opened. */
+function finishLesson(id) {
+  const p = store.lang();
+  const { topics } = store.state;
+  const locked = allLessons(topics).filter((l) => lessonState(p, l) === "locked");
+  p.lessons[id] = { ...p.lessons[id], done: Date.now() };
+  chosen = null;
+  return locked.filter((l) => lessonState(p, l) === "open").map((l) => (l.topic ? `${l.title} (${l.level})` : l.title));
+}
+
+function startPlanned(i) {
+  const item = todaysPlan().items[i];
+  const due = store.dueMistakes(store.lang());
+  const begin = {
+    cards: () => actions.go("review"),
+    mistake: () => (due.length ? startPractice(due.find((m) => m.pattern === item.pattern) ?? due[0]) : actions.go("progress")),
+    learn: () => startLesson(item.lesson),
+    use: () => (store.lang().lessons[item.lesson]?.learned ? useLesson(item.lesson) : startLesson(item.lesson)),
+    talk: () => startTalk({ ...SCENES[0], topic: item.topic }),
+  };
+  begin[item.kind]();
+}
+
+/** Records a review when it ends, or when it is left. */
+function closeReview() {
+  if (!reviewing?.count) return (reviewing = null);
+  const { at, clock, count } = reviewing;
+  reviewing = null;
+  const finished = !store.dueCards(store.lang()).length || !todaysPlan().items.some((x) => x.kind === "cards" && !x.done);
+  keep({ at, minutes: touch(clock), title: `${count} ${count === 1 ? "card" : "cards"}`, kind: "review", finished });
+}
+
+/** Sets where the lessons start, and at first how the tutor speaks as well. */
+function setStart(level) {
+  const p = store.lang();
+  p.lessonLevel = level;
+  p.level ??= level;
+  store.state.welcomed = true;
+  chosen = null;
+  Object.assign(welcome, { at: 0, level: null, again: false });
+  planAgain();
+  store.save();
 }
 
 // ---- Setup -----------------------------------------------------------------
@@ -1018,13 +1437,19 @@ const actions = {
   go: (id) => {
     encounter?.abort.abort();
     leavePractice();
+    leaveQuiz();
+    closeReview();
     review = null;
+    if (id !== "home") welcome.again = false;
     eraseArmed = false;
     go(id);
     if (id === "settings") checkEngine();
   },
   language: (id) => {
     voice.stopSpeaking();
+    closeReview();
+    chosen = null;
+    welcome.level = null;
     store.state.current = id;
     store.save();
     prepareSpeech();
@@ -1033,7 +1458,7 @@ const actions = {
     render();
   },
   pick,
-  step,
+  step: stepOffer,
   talk: (id) => startTalk(SCENES.find((s) => s.id === id)),
   listening: () => startTalk(SCENES[0], true),
   surprise: () => surprise(),
@@ -1043,6 +1468,62 @@ const actions = {
     store.lang().people.splice(i, 1);
     store.save();
     render();
+  },
+  planned: startPlanned,
+  lesson: startLesson,
+  useLesson,
+  levelTest: startTest,
+  sayQuiz,
+  quizOn,
+  pass,
+  hearPhrase: () => hear(quiz.run.verdict?.better ?? step(quiz.run).phrase.answer),
+  pickLesson: (id) => {
+    chosen = id;
+    for (const node of app.querySelectorAll(".node")) node.setAttribute("aria-pressed", node.dataset.arg === id);
+    $("#lesson").innerHTML = lessonPanel();
+  },
+  acceptLevel: () => {
+    const { from, test } = quiz;
+    const level = welcome.level ?? test.result;
+    leaveQuiz();
+    setStart(level);
+    go(from);
+  },
+  startAt: (id) => {
+    welcome.level = id;
+    if (view === "quiz") return refreshQuiz();
+    render();
+    $(`[data-do="startAt"][data-arg="${id}"]`).focus();
+  },
+  topic: (id) => {
+    const { topics } = store.state;
+    if (topics.includes(id)) topics.splice(topics.indexOf(id), 1);
+    else if (topics.length < MOST_TOPICS) topics.push(id);
+    else return toast(`Choose up to ${MOST_TOPICS}. Take one away first.`);
+    store.save();
+    $(`[data-do="topic"][data-arg="${id}"]`).setAttribute("aria-pressed", topics.includes(id));
+  },
+  minutes: (m) => {
+    store.state.minutes = Number(m);
+    store.save();
+    for (const button of app.querySelectorAll('[data-do="minutes"]')) button.setAttribute("aria-pressed", button.dataset.arg === m);
+  },
+  welcomeAgain: () => {
+    welcome = { at: 1, level: null, again: true };
+    go("welcome");
+  },
+  welcomeBack: () => {
+    welcome.at -= 1;
+    render();
+  },
+  welcomeOn: () => {
+    if ((!store.state.welcomed || welcome.again) && welcome.at < WELCOME.length - 1) {
+      welcome.at += 1;
+      return render();
+    }
+    const p = store.lang();
+    setStart(welcome.level ?? p.lessonLevel ?? p.level);
+    go("home");
   },
   practise: (which) => {
     const due = store.dueMistakes(store.lang());
@@ -1106,12 +1587,18 @@ const actions = {
   replay: (i) => sayOlder(talk.lines[i].text),
   slow: (i) => sayOlder(talk.lines[i].text, 0.6),
   hearFix: (i) => sayOlder(talk.lines[i].fix.better),
+  openFix: (i) => {
+    talk.lines[i].fix.open = true;
+    refreshTalk();
+    sayOlder(talk.lines[i].fix.better);
+  },
   tryFix: (i) => {
     if (voice.isListening()) return;
     const { fix } = talk.lines[i];
     talk.follow = false;
     record((heard, recording) => {
       fix.tones = null;
+      fix.open = true;
       if (recording && store.state.current === "zh") findTones(fix, recording, fix.better);
       fix.result = compare(fix.better, heard, store.state.current);
       talk.face = fix.result.every((u) => u.heard) ? "proud" : "wink";
@@ -1125,6 +1612,8 @@ const actions = {
     findTones(mine, mine.recording, mine.text);
   },
   show: () => {
+    reviewing ??= { at: Date.now(), clock: newClock(), count: 0 };
+    touch(reviewing.clock);
     review = { shown: true, face: "curious" };
     render();
   },
@@ -1132,8 +1621,18 @@ const actions = {
   grade: (value) => {
     voice.stopSpeaking();
     signal(value === "yes" ? "right" : "wrong");
+    reviewing ??= { at: Date.now(), clock: newClock(), count: 0 };
+    touch(reviewing.clock);
     store.gradeCard(store.dueCards(store.lang())[0], value === "yes");
+    if (value === "yes") {
+      reviewing.count += 1;
+      tick(todaysPlan(), "cards");
+    }
     store.save();
+    if (!store.dueCards(store.lang()).length) {
+      for (const item of todaysPlan().items) if (item.kind === "cards") item.done = true;
+      closeReview();
+    }
     review = { face: value === "yes" ? "happy" : "wink" };
     render();
   },
@@ -1177,16 +1676,29 @@ const actions = {
       return render();
     }
     eraseArmed = false;
+    welcome = { at: 0, level: null, again: false };
     store.reset();
     go("home");
   },
 };
 
 const submits = {
-  begin: (data) => {
-    Object.assign(store.lang(), { level: data.get("level"), goal: data.get("goal").trim() });
-    store.save();
-    render();
+  quiz: (data) => {
+    const text = data.get("exercise").trim();
+    if (!text || quiz.mood === "thinking") return;
+    voice.cancelListening();
+    quiz.typed = true;
+    checkQuiz(text);
+  },
+  fix: (data) => {
+    const { fix } = talk.lines.findLast((x) => x.fix);
+    const written = data.get("fixed").trim();
+    if (!written) return;
+    Object.assign(fix, { open: true, result: compare(fix.better, written, store.state.current) });
+    const all = fix.result.every((u) => u.heard);
+    talk.face = all ? "proud" : "wink";
+    refreshTalk();
+    signalLater(talk, all ? "right" : "wrong");
   },
   type: (data) => {
     const text = data.get("typed").trim();
@@ -1246,6 +1758,10 @@ const changes = {
   },
   motion: (_, box) => (store.state.motion = box.checked),
   level: (v) => (store.lang().level = v),
+  lessonLevel: (v) => {
+    setStart(v);
+    render();
+  },
   goal: (v) => (store.lang().goal = v.trim()),
 };
 
@@ -1274,17 +1790,31 @@ app.addEventListener("focusin", (event) => {
 // The arrow keys go through the situations.
 addEventListener("keydown", (event) => {
   const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  if (!way || view !== "home" || !$(".picks") || event.target.closest("input, textarea, select")) return;
+  if (!way || view !== "situations" || event.target.closest("input, textarea, select")) return;
   event.preventDefault();
-  step(way);
+  stepOffer(way);
+});
+
+// The arrow keys go from lesson to lesson.
+addEventListener("keydown", (event) => {
+  const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!way || view !== "lessons" || event.target.closest("select")) return;
+  event.preventDefault();
+  const nodes = [...app.querySelectorAll(".node")];
+  const next = nodes[nodes.findIndex((n) => n.dataset.arg === chosen) + way];
+  if (!next) return;
+  actions.pickLesson(next.dataset.arg);
+  next.focus({ preventScroll: true });
+  showNode();
 });
 
 /** The space bar works the microphone, except while typing or on a button. */
 addEventListener("keydown", (event) => {
-  if (event.code !== "Space" || event.repeat || !["talk", "practise"].includes(view) || !canListen()) return;
+  if (event.code !== "Space" || event.repeat || !["talk", "practise", "quiz"].includes(view) || !canListen()) return;
   if (event.target.closest("input, textarea, select, button")) return;
   event.preventDefault();
   if (view === "practise") sayExercise();
+  else if (view === "quiz") sayQuiz();
   else if (talk.mood !== "thinking") actions.mic();
 });
 
