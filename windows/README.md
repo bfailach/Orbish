@@ -139,9 +139,10 @@ The screen and window tests need port 11434, so stop Ollama first.
 The voices are downloaded from the releases of
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and are not part of this
 repository. The library itself comes from npm, at the version and checksum in
-`package-lock.json`. Italian and Mandarin use [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)
-(Apache 2.0). French uses a Piper voice made from the
-[UPMC Pierre](https://github.com/marytts/upmc-pierre-data) recordings (CC BY-SA 4.0). Mandarin is
+`package-lock.json`. Italian and French use
+[Supertonic 3](https://github.com/supertone-oss-archive/supertonic) (code MIT, model OpenRAIL-M,
+which forbids some uses), whose makers no longer maintain it. Mandarin uses
+[Kokoro 1.1](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache 2.0). Mandarin is
 recognized by [SenseVoice Small](https://github.com/FunAudioLLM/SenseVoice) (FunASR model
 license), and Italian and French by
 [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) (CC BY 4.0), made by Moondream from
