@@ -261,9 +261,29 @@ await tap("leave");
 await page.waitForSelector("text=New cards");
 await shot("7-recap");
 await page.click('.tabs [data-arg="review"]');
-await tap("show");
+await page.waitForSelector(".side.front >> text=noodles");
+assert.doesNotMatch(await page.textContent(".deck"), /面条/); // the answer is not there yet
+assert.equal(await page.locator(".review input").count(), 0); // and cannot be typed
 await shot("8-review");
-await page.click('[data-arg="yes"]');
+// A wrong answer turns the card, which stays in the pile.
+silence = 2000;
+saying = "你好";
+await page.keyboard.press("Space");
+await page.waitForSelector(".card.turned >> text=Not yet");
+await page.waitForTimeout(700);
+await shot("8-review-wrong");
+saying = "面条"; // repeating it does not count
+await page.keyboard.press("Space");
+await page.waitForSelector("text=Every word was understood.");
+await tap("nextCard");
+// The recognizer writes another character that sounds the same.
+saying = "面迢";
+await page.keyboard.press("Space");
+await page.waitForSelector(".card.turned >> text=Right");
+await page.waitForTimeout(700);
+await shot("8-review-right");
+assert.doesNotMatch(await page.textContent("#back"), /another way/); // it is the same word
+await page.keyboard.press("Enter"); // Next has the focus
 await page.waitForSelector("text=Nothing due");
 await page.click('.tabs [data-arg="progress"]');
 await shot("9-progress");
@@ -544,6 +564,22 @@ await page.waitForSelector("#lesson >> text=Finish Tell about your day to unlock
 await page.click('.node[data-arg="A1-day"]');
 await page.waitForTimeout(300);
 await shot("25-lessons");
+
+// The map slides with the mouse, and a pull does not choose the lesson below it.
+const slid = () => page.evaluate(() => document.querySelector("#map").scrollLeft);
+const start = await slid();
+const spot = await page.locator('.node[data-arg="A1-family"]').boundingBox();
+await page.mouse.move(spot.x + 20, spot.y + 20);
+await page.mouse.down();
+await page.mouse.move(spot.x - 180, spot.y + 20, { steps: 5 });
+await page.mouse.up();
+assert.equal(await slid(), start + 200);
+assert.equal(await page.getAttribute(".node[aria-pressed=true]", "data-arg"), "A1-day");
+await page.mouse.wheel(0, 150);
+await page.waitForFunction((x) => document.querySelector("#map").scrollLeft === x, start + 350);
+await page.click('.node[data-arg="A1-family"]');
+assert.equal(await page.getAttribute(".node[aria-pressed=true]", "data-arg"), "A1-family");
+await page.click('.node[data-arg="A1-day"]');
 
 // A lesson: hear and repeat, recall from memory, then use the phrases.
 await page.click("#lesson .primary");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as store from "../web/store.js";
 import { amend, caught, compare, sameWords } from "../web/compare.js";
 import { halves, letters } from "../web/poster.js";
-import { complicationNote, partialField, recent, systemPrompt } from "../web/tutor.js";
+import { complicationNote, judge, partialField, recent, systemPrompt } from "../web/tutor.js";
 import { FEELINGS, mark, stage } from "../web/stage.js";
 import { SCENES } from "../web/languages.js";
 import { ingredients, whoReturns } from "../web/encounters.js";
@@ -234,4 +234,10 @@ test("the log tells where the main model runs, not its helper", () => {
   assert.deepEqual(placement(load(49) + load(20)).layers, [20, 49]);
   assert.deepEqual(placement(load(20) + load(49)).layers, [49, 49]);
   assert.equal(placement("").layers, null);
+});
+
+test("a French ending that sounds the same is not a mistake in a word on its own", async () => {
+  const said = await judge({ id: "fr", exercise: { english: "to book", answer: "réserver" }, said: "Réservé." });
+  assert.equal(said.right, true);
+  assert.equal(said.better, "réserver");
 });

@@ -126,6 +126,9 @@ export function syllables(text) {
   return all;
 }
 
+/** How a text sounds, with a number for every tone. Two texts that sound the same have the same reading. */
+export const reading = (text) => syllables(text).map((s) => s.base + s.tone).join(" ");
+
 const plain = (spoken) => spoken.normalize("NFD").replace(/[\u0300\u0301\u0304\u030c]/g, "").normalize("NFC");
 
 const START = /^([zcs]h|[bpmfdtnlgkhjqxrzcsyw])?/;

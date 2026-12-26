@@ -138,6 +138,7 @@ ins{text-decoration:none;font-weight:600;color:#fff}
 .below:not(:has(.picks,.home)) .due{justify-items:end;text-align:right}
 .below:not(:has(.picks,.home)) .focus{justify-items:start;text-align:left}
 .picks{width:100%;display:flex;gap:16px;justify-content:space-between;overflow-x:auto;scrollbar-width:none}
+.pulled,.pulled *{cursor:grabbing!important}
 .picks button{flex:none;font-size:clamp(14px,1.25vw,16px);color:var(--soft)}
 .picks [aria-pressed=true]{color:#fff;font-weight:600}
 .begin{display:flex;gap:16px;align-items:end;justify-content:center;flex-wrap:wrap;text-align:left}
@@ -211,9 +212,26 @@ form.type.heard{max-width:540px}
 .card-page .body>*{max-width:960px}
 .ask{font-size:clamp(30px,4vw,54px);line-height:1.12;font-weight:500;letter-spacing:-.03em;text-wrap:balance}
 .ask:lang(zh){letter-spacing:0}
-.card{display:grid;gap:8px;justify-items:center;font-size:20px}
-.card .front{font-size:clamp(48px,7vw,96px);font-weight:600;letter-spacing:-.05em;line-height:1.1}
-.card .front:lang(zh){letter-spacing:0}
+/* A card lies on the rest of its pile and turns over once it was answered. */
+.card-page.review{grid-template-rows:minmax(0,.55fr) minmax(0,1.45fr)}
+.deck{position:relative;width:min(600px,100%);height:min(330px,40vh);margin-top:20px;perspective:1500px;animation:deal .35s ease-out}
+.deck::before,.deck::after{content:"";position:absolute;inset:0;border-radius:28px;border:1px solid #4b4e5a;background:#1c1d23}
+.deck::before{transform:translateY(-20px) scale(.92)}
+.deck::after{transform:translateY(-10px) scale(.96)}
+.deck[data-more="0"]::before,.deck[data-more="0"]::after,.deck[data-more="1"]::before{display:none}
+@keyframes deal{from{opacity:0;transform:translate(60px,-14px) rotate(3deg)}}
+.card{position:absolute;inset:0;z-index:1;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,.1,.2,1)}
+.card.turned{transform:rotateY(180deg)}
+.side{position:absolute;inset:0;border-radius:28px;padding:22px 32px;overflow-y:auto;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:10px;backface-visibility:hidden}
+.side.front{background:#fff;color:#000}
+.side.front .tag{color:#5a5c66}
+.side.back{transform:rotateY(180deg);border:1px solid #8d7be0;background:radial-gradient(120% 100% at 50% 118%,#ff8f8a,#b5359f 28%,#40209a 58%,#140f33 88%)}
+.side.back .tag,.side.back .pinyin{color:#e4dcff}
+.word{font-size:clamp(30px,4.2vw,52px);font-weight:600;letter-spacing:-.04em;line-height:1.1;text-wrap:balance}
+.word:lang(zh){letter-spacing:0}
+.side.back .unit{color:#fff}
+.side.back .unit.missed{color:#ffc2d2}
+.answer{display:grid;gap:10px;justify-items:center}
 
 .page{flex:1;min-height:0;overflow-y:auto}
 .wide{max-width:1360px;margin:0 auto;padding:12px 48px 56px;display:grid;gap:44px}
@@ -262,7 +280,7 @@ label.check{display:flex;align-items:center;gap:12px;min-height:44px}
 
 /* The map of lessons: lit nodes on a dark net. */
 .lessons{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
-.field{position:relative;overflow:auto;display:grid;align-items:center;scrollbar-color:#3c3e47 #0000;outline-offset:-4px;
+.field{position:relative;overflow:auto;display:grid;align-items:center;scrollbar-color:#7a7d8a #0000;cursor:grab;user-select:none;outline-offset:-4px;
   mask:linear-gradient(90deg,#0000,#000 40px,#000 calc(100% - 60px),#0000)}
 .map{position:relative}
 .map svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;stroke-linejoin:round}
