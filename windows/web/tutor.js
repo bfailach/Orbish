@@ -23,11 +23,13 @@ const object = (properties) => ({
 });
 const list = (items, maxItems) => ({ type: "array", items, maxItems });
 
-// `reply` comes first so it can be spoken while the rest is still arriving. `feeling`
+// `reply` comes first so it can be spoken while the rest is still arriving. The question
+// has a field of its own, because the model at times wrote it only in the translation. `feeling`
 // follows at once, so that the face changes while the first sentence is being spoken.
 const turnSchema = (chinese) =>
   object({
     reply: text,
+    question: text,
     feeling: { type: "string", enum: FEELINGS },
     ...(chinese && { pinyin: text }),
     translation: text,
@@ -78,15 +80,15 @@ export function systemPrompt(id, profile, scene) {
       ? `Talk as yourself. The aim: ${scene.goal} scene_done is always false.`
       : `Play a scene set in ${l.place}. ${scene.situation ? `The learner was told: "${scene.situation}" Open the scene as that person would at that moment. ` : ""}You play ${scene.person ? `${scene.person.name}, ` : ""}${scene.role}. The learner's aim: ${scene.goal} scene_done is true only once they have achieved all of it.`,
     "The learner should do most of the talking. React to what they said, then ask one question. Never ask something they have already answered.",
-    "reply: everything you say, with your question as its last sentence. It is read aloud, so write only spoken words: no emoji, markup, stage directions or lists.",
+    `reply: what you say before your question. question: your one question, in ${languageName(id)}, which follows it at once; leave it empty only if the talk has come to an end. Both are read aloud, so write only spoken words: no emoji, markup, stage directions or lists.`,
     "If the learner makes a mistake, do not mention it. Someone else corrects them.",
     "Their words come from speech recognition, so ignore punctuation and capitals. If a message makes no sense, ask them to say it again.",
     "feeling: how you react to what the learner has just said, not to your own question. sad is sympathy with bad news, touched is for something kind or sweet, proud is for something they managed to do or say well, annoyed only suits a scene. Choose calm when nothing stands out.",
-    "translation: the reply in natural English and nothing else. hint: one short answer the learner could give to your question, as the learner would say it, with its English meaning.",
+    "translation: reply and question in natural English, sentence by sentence, and nothing else. hint: one short answer the learner could give to your question, as the learner would say it, with its English meaning.",
   ];
   if (scene.person?.met.length) lines.push(`You have met the learner before, and it matters now: ${memories(scene.person)} Show that you remember it, in your own words.`);
   if (scene.complication) lines.push("At some point a note in brackets tells you about a complication. Until then let the scene unfold calmly, do not hint at it, and keep scene_done false.");
-  if (chinese) lines.push("Write Chinese in simplified characters. pinyin is the tone-marked pinyin of the text beside it.");
+  if (chinese) lines.push("Write Chinese in simplified characters. pinyin is the tone-marked pinyin of the text beside it; the first one is that of reply and question together.");
   if (profile.goal) lines.push(`Why they are learning: ${profile.goal}`);
   if (scene.topic) lines.push(`Lead the conversation to something they care about: ${topicText(scene.topic)}.`);
   else if (scene.id === "free" && profile.topics?.length) lines.push(`They are interested in: ${profile.topics.map(topicText).join(", ")}.`);
@@ -197,8 +199,43 @@ export function recent(messages) {
 
 const withSystem = (system, messages) => [{ role: "system", content: system }, ...recent(messages)];
 
-export const tutorTurn = ({ id, system, messages, ...options }) =>
-  ask({ ...options, messages: withSystem(system, messages), schema: turnSchema(id === "zh") });
+/** What the tutor says, from the two fields it is written in. The question may have been put in both. */
+const spoken = (reply, question) => (!question.trim() || reply.includes(question.trim()) ? reply : reply.trim() ? reply.trimEnd() + (/\p{Script=Han}/u.test(reply) ? "" : " ") + question.trim() : question);
+
+/** What the tutor says, out of JSON that may still be arriving. Null before the first word. */
+export function partialReply(json) {
+  const reply = partialField(json, "reply");
+  if (!reply?.value) return null;
+  const question = reply.complete ? partialField(json, "question") : null;
+  return { value: spoken(reply.value, question?.value ?? ""), complete: Boolean(question?.complete) };
+}
+
+/** Answers the learner's last message. `translation` is empty if it does not match what is said: `translate` then makes another. */
+export async function tutorTurn({ id, system, messages, ...options }) {
+  const { reply, question, ...value } = await ask({ ...options, messages: withSystem(system, messages), schema: turnSchema(id === "zh") });
+  const said = spoken(reply, question);
+  return { ...value, reply: said, translation: matches(said, value.translation) ? value.translation : "" };
+}
+
+const sentences = (s) => s.match(/[^.!?。！？…]+(?:[.!?。！？…]+(?=[\s"'”’»)]|$|\p{Script=Han})["'”’»)]*|$|[.!?。！？…]+)/gu)?.filter((x) => /[\p{L}\p{N}]/u.test(x)).map((x) => x.trim()) ?? [];
+
+/** Whether a translation has as many sentences as the original, and questions in the same places. */
+export function matches(original, translation) {
+  const kinds = (s) => sentences(s).map((x) => /[?？]/.test(x)).join();
+  return kinds(original) === kinds(translation);
+}
+
+/** Translates what the tutor said, one sentence for each of its sentences, so that nothing can be added. `messages` end with the learner's. */
+export async function translate({ id, system, messages, reply, ...options }) {
+  const parts = sentences(reply);
+  // The same beginning as the tutor turn, so the model has already read it.
+  const asked = [...messages, { role: "assistant", content: reply }, {
+    role: "user",
+    content: `Stop the conversation for a moment. Translate what you have just said into natural English, sentence by sentence, and add nothing:\n\n${parts.map((x, i) => `${i + 1}. ${x}`).join("\n")}`,
+  }];
+  const value = await ask({ ...options, messages: withSystem(system, asked), temperature: 0, schema: object({ english: { ...list(text, parts.length), minItems: parts.length } }) });
+  return value.english.map((x) => x.trim()).join(" ");
+}
 
 /** Corrects `said`, the learner's words in the last message. Resolves null when there was nothing to correct. */
 export async function check({ id, system, messages, said, ...options }) {

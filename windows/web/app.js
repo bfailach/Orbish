@@ -4,7 +4,7 @@ import { advance, allLessons, answered, earlierPhrases, findLesson, gradeTest, l
 import { makePlan, newClock, planText, tick, touch } from "./plan.js";
 import { treeView } from "./tree.js";
 import * as store from "./store.js";
-import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, downloadVoices, complicationNote, inventEncounter, judge, lastSpeed, partialField, performance as modelPerformance, status, systemPrompt, tutorTurn, warm, writeExercises, writePhrases, writeRecap } from "./tutor.js";
+import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, downloadVoices, complicationNote, inventEncounter, judge, lastSpeed, partialField, partialReply, performance as modelPerformance, status, systemPrompt, translate, tutorTurn, warm, writeExercises, writePhrases, writeRecap } from "./tutor.js";
 import { amend, caught, compare } from "./compare.js";
 import { addExercises, isOver, isPassed, newDrill, nextExercise, setVerdict } from "./drill.js";
 import { whoReturns } from "./encounters.js";
@@ -814,8 +814,8 @@ async function tutorAnswers() {
 
   const onText = (raw) => {
     if (!live(t)) return;
-    const reply = partialField(raw, "reply");
-    if (!reply?.value) return;
+    const reply = partialReply(raw);
+    if (!reply) return;
     if (!added) {
       t.lines.push(item);
       added = true;
@@ -842,6 +842,7 @@ async function tutorAnswers() {
     t.messages.push({ role: "assistant", content: value.reply });
     Object.assign(item, { text: value.reply, pinyin: value.pinyin, translation: value.translation, hint: value.hint, ready: true });
     if (!added) t.lines.push(item);
+    if (!value.translation) translateLine(t, item, asked);
     if (mine) correct(t, mine, asked);
     // With a complication ahead, the aim cannot have been reached yet.
     const reached = value.scene_done && (!t.scene.complication || (t.complicatedAt > 0 && t.complicatedAt < answers(t)));
@@ -873,6 +874,17 @@ async function tutorAnswers() {
     t.problem = error instanceof TutorError ? error.message : "Something went wrong. Try again.";
     t.face = "broken";
     setMood(voice.isListening() ? t.mood : "idle");
+  }
+}
+
+/** Gives a line of the tutor another translation, when the first said something else. */
+async function translateLine(t, item, messages) {
+  try {
+    item.translation = await translate({ ...request(t.abort.signal), system: t.system, messages, reply: item.text });
+    if (live(t)) refreshTalk();
+  } catch (error) {
+    // No translation is better than a wrong one.
+    if (error.name !== "AbortError") console.warn("No translation:", error);
   }
 }
 

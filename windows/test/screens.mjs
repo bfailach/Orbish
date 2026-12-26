@@ -12,8 +12,8 @@ const [, , out] = process.argv;
 const PAGE = "http://localhost:47813";
 
 const TURNS = [
-  { reply: "你好！我刚下班，饿死了。你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
-  { reply: "面条很好！辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy?", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
+  { reply: "你好！我刚下班，饿死了。", question: "你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
+  { reply: "面条很好！", question: "辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy? Yes.", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
 ];
 const CHECK = { better: "我昨天吃了面条。", pinyin: "Wǒ zuótiān chī le miàntiáo.", why: "Time words go before the verb." };
 const ENCOUNTERS = [
@@ -53,10 +53,10 @@ const ollama = createServer(async (request, response) => {
       say({ error: "out of memory" });
     } else if (q.format) {
       const fields = Object.keys(q.format.properties);
-      const answer = fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
-      const parts = JSON.stringify(answer).match(/[\s\S]{1,9}/g);
+      const answer = fields.includes("english") ? { english: ["Noodles are great!", "Were they spicy?"] } : fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
+      const parts = JSON.stringify(answer).match(/[\s\S]{1,8}/g);
       for (const [i, text] of parts.entries()) {
-        if (answer.reply && i === 3) await holdReply;
+        if (answer.reply && i === 5) await holdReply;
         say({ message: { content: text }, done: false });
       }
       say({ message: { content: "" }, done: true, done_reason: "stop", eval_count: 80, eval_duration: 2e9 });
@@ -252,6 +252,9 @@ await tap("tryFix");
 await page.waitForSelector("#stage.listening");
 saying = "我昨天吃面条";
 await page.waitForSelector(".unit.missed");
+// The model translated more than was said, so another translation was asked for.
+await page.waitForSelector(".tutor.ready >> text=/^Noodles are great! Were they spicy\\?$/");
+assert.equal(await page.locator("text=Yes.").count(), 0);
 await page.waitForSelector("#stage.wink");
 assert.equal(await page.textContent(".unit.missed"), "了");
 await tap("hint");
@@ -313,7 +316,7 @@ await tap("skipVoices");
 await page.click('.languages [data-arg="zh"]');
 await begin("order");
 await page.waitForSelector("#lines > .tutor.ready");
-const chats = requests.filter((r) => r.format);
+const chats = requests.filter((r) => r.format && !r.format.properties.english);
 assert.match(chats.at(-1).messages[0].content, /Likes noodles/);
 // The check starts exactly like the turn before it, so the model need not reread.
 const at = chats.findIndex((r) => r.format.properties.better);
@@ -344,7 +347,7 @@ await shot("14-complication");
 const sprung = requests.filter((r) => r.format?.properties.reply).at(-1).messages.at(-1).content;
 assert.match(sprung, /^我们一起走吧\n[\s\S]*The last bus has gone/);
 // The note does not reach the correction or the recap.
-assert.doesNotMatch(requests.at(-1).messages.at(-1).content, /last bus/);
+assert.doesNotMatch(requests.filter((r) => r.format?.properties.better).at(-1).messages.at(-1).content, /last bus/);
 assert.equal(await page.locator("#stage.proud").count(), 0);
 turn = 1;
 await answer("我叫出租车");
