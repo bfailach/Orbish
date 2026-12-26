@@ -39,7 +39,7 @@ let encounter = null; // the encounter on offer: { busy, error, scene, abort, wi
 let drill = null; // the practice of a mistake in progress, from drill.js, with what the screen needs
 let talk = null; // the conversation in progress
 let recap = null; // { busy, error, result } for the conversation just finished
-let review = null; // { shown, face } while going through cards
+let review = null; // the card in hand: { card, verdict, turned }, with what the screen needs
 
 let toastTimer;
 function toast(message) {
@@ -554,19 +554,42 @@ function practised() {
 }
 
 function reviewScreen() {
-  const [card] = store.dueCards(store.lang());
-  if (!card) {
+  const due = store.dueCards(store.lang());
+  if (!review && !due.length) {
     const count = store.lang().cards.length;
-    return `${nav()}${poster("Nothing due", stage("idle", review?.face), `<p class="soft">${count ? `All ${count} ${current().name} cards are resting. They come back when it is time.` : "Cards appear here after each lesson and conversation."}</p>`)}`;
+    return `${nav()}${poster("Nothing due", stage("idle", count ? "proud" : "calm"), `<p class="soft">${count ? `All ${count} ${current().name} cards are resting. They come back when it is time.` : "Cards appear here after each lesson and conversation."}</p>`)}`;
   }
+  // Without a recognizer there is no answering aloud, which is what the cards are for.
+  if (lacksHearing()) return `${nav()}${poster("Say it aloud", stage("idle", "curious"), `<p>The cards are answered by speaking, and Orbish cannot hear ${current().name} yet.</p><button class="primary" data-do="downloadHearing">Download listening for this PC, ${HEARING_SIZE[store.state.current]}</button>`)}`;
+  review ??= takeCard(due[0]);
+  const { card, turned, verdict: answer } = review;
+  return `${nav()}<div class="card-page review">${stage(review.mood, review.face)}<div class="body">
+    <div class="deck" data-more="${Math.min(due.filter((c) => c !== card).length, 2)}"><div class="card ${turned ? "turned" : ""}" id="card">
+      <div class="side front" id="front" ${turned ? "inert" : ""}><p class="tag">Say in ${current().name}</p><p class="word">${esc(card.back)}</p><p class="tag">${due.length} ${due.length === 1 ? "card" : "cards"} left</p></div>
+      <div class="side back" id="back" ${turned ? "" : "inert"}>${answer ? cardBack() : ""}</div></div></div>
+    <div class="answer" id="answer">${cardControls()}</div></div></div>`;
+}
+
+/** The side with the answer. */
+function cardBack() {
+  const { card, verdict: v, said, units } = review;
   const { speech } = current();
-  return `${nav()}<div class="card-page">${stage("idle", review?.face)}<div class="body">
-    <div class="card"><p class="front" lang="${speech}">${esc(card.front)}</p>
-      ${review?.shown ? `${card.pinyin ? `<p class="pinyin">${esc(card.pinyin)}</p>` : ""}<p>${esc(card.back)}</p><p class="soft" lang="${speech}">${esc(card.example)}</p>` : ""}</div>
-    <div class="row"><button class="quiet" data-do="hearCard">Hear it</button>
-      ${review?.shown
-        ? `<button class="quiet" data-do="grade" data-arg="no">Again</button><button class="primary" data-do="grade" data-arg="yes">I knew it</button>`
-        : `<button class="primary" data-do="show">Show meaning</button>`}</div></div></div>`;
+  const other = v.right && v.better !== card.front; // not when it only sounds the same
+  return `<p class="tag">${v.right ? "Right" : said ? "Not yet" : "Here it is"}</p>
+    <div><p class="word" lang="${speech}">${units ? marked(units, store.state.current === "zh") : esc(card.front)}</p>${card.pinyin ? `<p class="pinyin">${esc(card.pinyin)}</p>` : ""}<p>${esc(card.back)}</p></div>
+    <div class="small">${said && (other || !v.right) ? `<p>${v.right ? "You said it another way" : `${NAME} heard`}: <span lang="${speech}">${esc(said)}</span></p>` : ""}${!v.right && said && v.why ? `<p>${esc(v.why)}</p>` : ""}${card.example ? `<p lang="${speech}">${esc(card.example)}</p>` : ""}</div>`;
+}
+
+function cardControls() {
+  const { verdict: v, mood, said, partial, problem, units } = review;
+  const on = mood === "listening";
+  const mic = canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayCard" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${mood === "thinking" ? "disabled" : ""}>${MIC}</button>` : "";
+  if (!v) return `${canListen() ? `${problem ? `<p class="problem">${esc(problem)}</p>` : ""}<p class="live" id="live">${esc(on ? partial || "Listening" : mood === "thinking" ? "Checking" : "Say it aloud, and the card turns over")}</p><div class="row">${mic}</div>` : answering(review, "sayCard", "card")}
+    <button class="link soft" data-do="giveUpCard" ${mood === "thinking" ? "disabled" : ""}>I don't know</button>`;
+  const heard = units ? (units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : v.right ? "" : "Now say it once yourself";
+  return `<p class="live" id="live">${esc(on ? partial || "Listening" : heard)}</p>
+    <div class="row"><button class="quiet" data-do="hearCard">Hear it</button>${mic}<button class="primary" id="next" data-do="nextCard">Next</button></div>
+    ${!v.right && said ? `<button class="link soft" data-do="misheard">I said it right, ${NAME} misheard</button>` : ""}`;
 }
 
 function progressScreen() {
@@ -1354,8 +1377,90 @@ function startPlanned(i) {
   begin[item.kind]();
 }
 
+/** Takes the next card in hand. `verdict` is null until it was answered: { right, better, why }. */
+const takeCard = (card) => ({ card, verdict: null, turned: false, mood: "idle", face: "curious", partial: "", problem: "", said: "", units: null, abort: new AbortController() });
+
+function refreshReview() {
+  if (view !== "review" || !review) return;
+  const restore = keepTyping("exercise");
+  setStage($("#stage"), review.mood, review.face);
+  // The other side is only written once it may be seen.
+  if (review.verdict) $("#back").innerHTML = cardBack();
+  $("#card").classList.toggle("turned", review.turned);
+  $("#front").inert = review.turned;
+  $("#back").inert = !review.turned;
+  $("#answer").innerHTML = cardControls();
+  restore();
+}
+
+/** Listens to the answer. Once the card has turned over, it can be repeated without counting. */
+function sayCard() {
+  const r = review;
+  if (voice.isListening()) return voice.finishListening();
+  if (!r || r.mood !== "idle") return;
+  voice.stopSpeaking();
+  if (!r.verdict) return listenInto(r, () => review === r, refreshReview, checkCard);
+  const { said } = r;
+  r.units = null;
+  listenInto(r, () => review === r, refreshReview, (text) => {
+    r.units = compare(r.card.front, text, store.state.current);
+    const all = r.units.every((u) => u.heard);
+    Object.assign(r, { mood: "idle", face: all ? "happy" : "wink" });
+    refreshReview();
+    signal(all ? "right" : "wrong");
+  });
+  r.said = said;
+}
+
+async function checkCard(said) {
+  const r = review;
+  Object.assign(r, { said, problem: "", mood: "thinking", face: "calm" });
+  refreshReview();
+  try {
+    const { front, back: english, pinyin } = r.card;
+    const verdict = await judge({ ...request(r.abort.signal), exercise: { english, answer: front, pinyin }, said });
+    if (review === r) turnCard(verdict);
+  } catch (error) {
+    if (review !== r || error.name === "AbortError") return;
+    Object.assign(r, { mood: "idle", face: "broken", problem: wentWrong(error) });
+    refreshReview();
+  }
+}
+
+/** Grades the card in hand and turns it over. */
+async function turnCard(verdict) {
+  const r = review;
+  const { streak, due } = r.card;
+  Object.assign(r, { verdict, before: { streak, due }, turned: true, mood: "idle", face: verdict.right ? "happy" : "wink" });
+  grade(verdict.right);
+  refreshReview();
+  if (verdict.right) $("#next").focus();
+  await signal(verdict.right ? "right" : "wrong");
+  if (review === r && r.mood === "idle") hear(r.card.front);
+}
+
+function grade(knew) {
+  reviewing ??= { at: Date.now(), clock: newClock(), count: 0 };
+  touch(reviewing.clock);
+  store.gradeCard(review.card, knew);
+  if (knew) {
+    reviewing.count += 1;
+    tick(todaysPlan(), "cards");
+  }
+  store.save();
+}
+
+function dropCard() {
+  if (!review) return;
+  review.abort.abort();
+  review = null;
+  voice.cancelListening();
+  voice.stopSpeaking();
+}
+
 /** Records a review when it ends, or when it is left. */
 function closeReview() {
+  if (!store.dueCards(store.lang()).length) for (const item of store.lang().plan?.items ?? []) if (item.kind === "cards") item.done = true;
   if (!reviewing?.count) return (reviewing = null);
   const { at, clock, count } = reviewing;
   reviewing = null;
@@ -1438,8 +1543,8 @@ const actions = {
     encounter?.abort.abort();
     leavePractice();
     leaveQuiz();
+    dropCard();
     closeReview();
-    review = null;
     if (id !== "home") welcome.again = false;
     eraseArmed = false;
     go(id);
@@ -1447,13 +1552,13 @@ const actions = {
   },
   language: (id) => {
     voice.stopSpeaking();
+    dropCard();
     closeReview();
     chosen = null;
     welcome.level = null;
     store.state.current = id;
     store.save();
     prepareSpeech();
-    review = null;
     eraseArmed = false;
     render();
   },
@@ -1611,29 +1716,30 @@ const actions = {
     talk.follow = false;
     findTones(mine, mine.recording, mine.text);
   },
-  show: () => {
-    reviewing ??= { at: Date.now(), clock: newClock(), count: 0 };
-    touch(reviewing.clock);
-    review = { shown: true, face: "curious" };
-    render();
+  sayCard,
+  hearCard: () => hear(review.card.front),
+  giveUpCard: () => {
+    if (review.mood === "thinking") return;
+    voice.cancelListening();
+    review.said = "";
+    turnCard({ right: false, better: review.card.front, why: "" });
   },
-  hearCard: () => hear(store.dueCards(store.lang())[0].front),
-  grade: (value) => {
-    voice.stopSpeaking();
-    signal(value === "yes" ? "right" : "wrong");
-    reviewing ??= { at: Date.now(), clock: newClock(), count: 0 };
-    touch(reviewing.clock);
-    store.gradeCard(store.dueCards(store.lang())[0], value === "yes");
-    if (value === "yes") {
-      reviewing.count += 1;
-      tick(todaysPlan(), "cards");
-    }
-    store.save();
+  misheard: () => {
+    Object.assign(review.card, review.before);
+    review.verdict = { right: true, better: review.card.front, why: "" };
+    review.said = "";
+    review.face = "happy";
+    grade(true);
+    refreshReview();
+    $("#next").focus();
+  },
+  nextCard: () => {
+    dropCard();
+    sounds.hush();
     if (!store.dueCards(store.lang()).length) {
-      for (const item of todaysPlan().items) if (item.kind === "cards") item.done = true;
       closeReview();
+      signal("done");
     }
-    review = { face: value === "yes" ? "happy" : "wink" };
     render();
   },
   forget: (i) => {
@@ -1683,6 +1789,10 @@ const actions = {
 };
 
 const submits = {
+  card: (data) => {
+    const text = data.get("exercise").trim();
+    if (text && review.mood !== "thinking") checkCard(text);
+  },
   quiz: (data) => {
     const text = data.get("exercise").trim();
     if (!text || quiz.mood === "thinking") return;
@@ -1780,6 +1890,46 @@ app.addEventListener("change", (event) => {
   store.save();
 });
 
+// The map and the row of situations are pulled along with the mouse, or turned with its wheel.
+const SLIDES = ".field, .picks";
+const START = 5; // pixels before a press becomes a pull
+let pull = null; // { box, x, y, left, top, moved }
+
+app.addEventListener("pointerdown", (event) => {
+  const box = event.target.closest(SLIDES);
+  if (!box || event.button || event.pointerType !== "mouse") return;
+  pull = { box, x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop, moved: false };
+});
+addEventListener("pointermove", (event) => {
+  if (!pull) return;
+  if (!(event.buttons & 1)) return letGo();
+  const [x, y] = [event.clientX - pull.x, event.clientY - pull.y];
+  if (!pull.moved && Math.hypot(x, y) < START) return;
+  pull.moved = true;
+  pull.box.classList.add("pulled");
+  pull.box.scrollTo(pull.left - x, pull.top - y);
+});
+addEventListener("pointerup", letGo);
+addEventListener("pointercancel", letGo);
+
+function letGo() {
+  const last = pull;
+  pull = null;
+  if (!last?.moved) return;
+  last.box.classList.remove("pulled");
+  // The click that follows belongs to the pull, not to the button below the mouse.
+  const swallow = (event) => event.stopPropagation();
+  addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => removeEventListener("click", swallow, { capture: true }));
+}
+
+app.addEventListener("wheel", (event) => {
+  const box = event.target.closest(SLIDES);
+  if (!box || event.ctrlKey || box.scrollWidth <= box.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  event.preventDefault();
+  box.scrollLeft += event.deltaY;
+}, { passive: false });
+
 // Writing down what was said and speaking exclude each other.
 app.addEventListener("focusin", (event) => {
   if (event.target.id !== "heard" || !voice.isListening()) return;
@@ -1810,11 +1960,12 @@ addEventListener("keydown", (event) => {
 
 /** The space bar works the microphone, except while typing or on a button. */
 addEventListener("keydown", (event) => {
-  if (event.code !== "Space" || event.repeat || !["talk", "practise", "quiz"].includes(view) || !canListen()) return;
+  if (event.code !== "Space" || event.repeat || !["talk", "practise", "quiz", "review"].includes(view) || !canListen()) return;
   if (event.target.closest("input, textarea, select, button")) return;
   event.preventDefault();
   if (view === "practise") sayExercise();
   else if (view === "quiz") sayQuiz();
+  else if (view === "review") sayCard();
   else if (talk.mood !== "thinking") actions.mic();
 });
 

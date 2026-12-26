@@ -15,7 +15,7 @@ import { placement } from "./placement.mjs";
 import * as tones from "./tones.mjs";
 import * as voices from "./voices.mjs";
 
-const VERSION = "0.17.0";
+const VERSION = "0.18.0";
 const PORT = 47813;
 const PAGE = `http://localhost:${PORT}`;
 const OLLAMA = "http://127.0.0.1:11434";
@@ -51,6 +51,7 @@ const routes = {
   "POST /hear": hear,
   "POST /speak": speak,
   "POST /tones": compareTones,
+  "GET /pinyin": (request, response) => answer(response, 200, tones.reading(new URL(request.url, PAGE).searchParams.get("text") ?? "")),
 };
 
 function answer(response, code, body, type = "text/plain; charset=utf-8") {

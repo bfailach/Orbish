@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FRAMES, RATE, align, follow, pitch, syllables } from "../tones.mjs";
+import { FRAMES, RATE, align, follow, pitch, reading, syllables } from "../tones.mjs";
 import { path, tonesView } from "../web/tones.js";
 
 /** A voice-like sound, rich in overtones, whose pitch follows `hz(second)`. */
@@ -54,4 +54,10 @@ test("curves break where there is no voice, and names are escaped", () => {
   assert.match(html, /Dashed line: Orby/);
   assert.match(tonesView({ syllables: [{ ...s, model: null }], spoken: false }, "Orby"), /download Orby's own voices/);
   assert.ok(!html.includes("><<"));
+});
+
+test("characters that sound the same have the same reading", () => {
+  assert.equal(reading("面条"), reading("面迢"));
+  assert.notEqual(reading("买"), reading("卖"));
+  assert.equal(reading("ciao"), "");
 });

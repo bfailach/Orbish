@@ -36,7 +36,7 @@ due, a mistake that is due, the next lesson, and talking for the rest of your mi
 anew each day. Anything finished, however short, keeps the days in a row; the minutes are a goal, not a
 condition. A pause of more than two minutes does not count.
 
-Lessons is a map. The path in the middle has eight lessons for each level from A0 to B2, and
+Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
 each lesson opens the next. Everything below your level is open from the start. The topics you
 like branch off from the path, once in each level, and you can leave them out. A lesson takes about ten minutes:
 
@@ -46,7 +46,10 @@ like branch off from the path, once in each level, and you can leave them out. A
 3. A situation that calls for them. A mistake is only marked at first, so that you can put it right
    yourself. Reaching the aim finishes the lesson.
 
-The phrases become cards that return the next day.
+The phrases become cards that return the next day. In Review a card shows the English, and you say it
+aloud. The card then turns over, shows whether you were right and what was heard. After a mistake,
+or if you did not know it, the card comes back in the same review. If you were right and Orby misheard,
+say so below the card.
 
 Situations shows one at a time, all open from the start. The arrows on the screen or the keyboard, or the
 names along the bottom, choose another. Start begins it.
@@ -130,6 +133,8 @@ None of these studies tested Orbish itself, and the number of lessons and minute
   written by the language model on your PC.
 - A model of this size misses some mistakes and sometimes explains one badly. Treat a
   correction as good advice, not as a rule book.
+- Very short words, above all of one syllable, are sometimes misheard: of 38 short words and phrases spoken by the
+  tutors' voices, 28 were recognized. One of the misses, a French ending that sounds the same, is now accepted.
 - Say it again shows which words were recognized. It is not a pronunciation score, and a
   Mandarin tone error can go unnoticed when context gives the word away.
 - Orbish draws your tones but does not say whether they are right. A judge was tried: a small

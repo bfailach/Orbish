@@ -271,6 +271,16 @@ export async function writeExercises({ id, profile, mistake, ...options }) {
   return exercises.filter((x, i) => x.english.trim() && x.answer.trim() && exercises.findIndex((y) => sameWords(x.answer, y.answer, id)) === i);
 }
 
+/** The recognizer hears sounds and guesses the characters, above all in short answers. */
+async function soundsAlike(a, b) {
+  const [one, other] = await Promise.all([a, b].map(async (text) => (await fetch(`/pinyin?text=${encodeURIComponent(text)}`)).text()));
+  return one !== "" && one === other;
+}
+
+// "réserver" and "réservé" cannot be told apart when the word stands alone.
+const spokenEnding = (word) => word.replace(/(er|ez|ée?s?)[\s.!?]*$/iu, "é");
+const sameFrenchWord = (a, b) => !/\s/.test(b.trim()) && sameWords(spokenEnding(a), spokenEnding(b), "fr");
+
 /**
  * Judges an answer to an exercise: { right, better, pinyin, why }. An answer in the
  * expected words, or the old mistake said again, needs no model.
@@ -279,6 +289,8 @@ export async function judge({ id, exercise, said, ...options }) {
   const { english, answer, pinyin, mistake } = exercise;
   if (sameWords(said, answer, id)) return { right: true, better: answer, pinyin, why: "" };
   if (english === undefined && sameWords(said, mistake.said, id)) return { right: false, better: answer, pinyin, why: mistake.pattern };
+  if (id === "zh" && (await soundsAlike(said, answer))) return { right: true, better: answer, pinyin, why: "" };
+  if (id === "fr" && sameFrenchWord(said, answer)) return { right: true, better: answer, pinyin, why: "" };
   const task = english === undefined ? `to correct their own sentence "${mistake.said}"` : `to say in ${languageName(id)}: "${english}"`;
   const value = await ask({
     ...options,
