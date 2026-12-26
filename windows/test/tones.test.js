@@ -50,8 +50,8 @@ test("curves break where there is no voice, and names are escaped", () => {
   assert.equal(path([null, 0, 0, null, 0]).match(/M/g).length, 2);
   assert.equal(path([]), "");
   const s = { text: "<", pinyin: "x", tone: 3, own: [1, 2], model: [1, 2] };
-  const html = tonesView({ syllables: [s], spoken: true }, "Lin Yue");
-  assert.match(html, /Dashed line: Lin Yue/);
-  assert.match(tonesView({ syllables: [{ ...s, model: null }], spoken: false }, "Lin Yue"), /download the tutors' own voices/);
+  const html = tonesView({ syllables: [s], spoken: true }, "Orby");
+  assert.match(html, /Dashed line: Orby/);
+  assert.match(tonesView({ syllables: [{ ...s, model: null }], spoken: false }, "Orby"), /download Orby's own voices/);
   assert.ok(!html.includes("><<"));
 });

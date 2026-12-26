@@ -2,8 +2,8 @@
 
 A personal spoken tutor for Italian, French and Mandarin. The language model
 runs on this PC, so there is no account, key or fee. One glass orb with a pixel face
-speaks for the three tutors: Nerina, Bastien and Lin Yue. The tutors, artwork, scenes and
-prompts are original.
+speaks all three languages: Orby. The character, artwork, course, scenes and prompts are
+original. (Up to version 0.16 the voices had names of their own: Nerina, Bastien and Lin Yue.)
 
 It was called Trevoci up to version 0.13. The first start of Orbish copies the learning data and
 moves the downloaded voices from there, so nothing is lost or downloaded again. Close Trevoci
@@ -15,8 +15,8 @@ first. Its folder can be deleted afterwards.
 2. Install Ollama from <https://ollama.com/download/windows>. No account is needed.
 3. Extract the whole zip into a folder where it can stay, then open `Orbish.exe` there.
    Windows may ask you to confirm, because the file came from the internet and is not signed.
-4. Press Download when Orbish offers the language model (about 8 GB, once), and then the
-   tutors' voices (about 0.5 GB, once).
+4. Press Download when Orbish offers the language model (about 8 GB, once), and then
+   Orby's voices (about 0.5 GB, once).
 5. Press Download listening for this PC, once for Chinese (about 160 MB) and once for Italian
    and French together (about 490 MB). Until then you answer by typing.
 
@@ -26,7 +26,29 @@ its folder and its entry in the Start menu.
 Press the space bar or the microphone button to speak. Close the window to finish: that
 also frees the graphics card. Ctrl with + and - changes the size of the text, and F11 fills the screen.
 
-The first screen shows one situation at a time. The arrows on the screen or the keyboard, or the
+The first start asks for a language, what you like, how many minutes you want to learn each day, and
+your level. If you are not sure of the level, the test asks for short sentences that get harder
+until two in one level go wrong. It only suggests a level; you decide.
+
+The first screen is Orby, ready to talk. The level beside Start is that of free talking, and you can
+change it at any time without changing your lessons. The plan for today is on the left: cards that are
+due, a mistake that is due, the next lesson, and talking for the rest of your minutes. It is made
+anew each day. Anything finished, however short, keeps the days in a row; the minutes are a goal, not a
+condition. A pause of more than two minutes does not count.
+
+Lessons is a map. The path in the middle has eight lessons for each level from A0 to B2, and
+each lesson opens the next. Everything below your level is open from the start. The topics you
+like branch off from the path, once in each level, and you can leave them out. A lesson takes about ten minutes:
+
+1. Five new phrases, to hear and repeat.
+2. The same phrases from memory, in another order and mixed with older ones. After a mistake you get
+   a second try before the answer is shown, and what had to be shown comes back at the end.
+3. A situation that calls for them. A mistake is only marked at first, so that you can put it right
+   yourself. Reaching the aim finishes the lesson.
+
+The phrases become cards that return the next day.
+
+Situations shows one at a time, all open from the start. The arrows on the screen or the keyboard, or the
 names along the bottom, choose another. Start begins it.
 
 In a conversation the screen holds the tutor's latest sentence. If yours had a mistake, it stands
@@ -39,7 +61,7 @@ meet, what has happened and what to achieve. Another one makes up the next.
 Halfway through an encounter something goes wrong, and the aim changes. The people you meet
 remember you: they may turn up again, and Progress lists them, with Meet again and Forget.
 
-Mistakes to practise, on the first screen and in Progress, takes one mistake that keeps coming
+Practise, in the plan and in Progress, takes one mistake that keeps coming
 back. You put your own sentence right, then say four new ones that need the same point. Only the
 first try counts, and four of five is a pass. After three passes on different days the mistake
 leaves the list.
@@ -48,9 +70,9 @@ Listening practice, among the situations too, keeps the tutor's words hidden unt
 what you heard and see what you missed; for Chinese, pinyin without tones will do. Hide text
 does the same in any conversation.
 
-After you say a Chinese sentence, Compare my tones draws the pitch of each syllable beside Lin
-Yue's. Say it, under a correction, does so as well. This needs listening for this PC. Lin
-Yue's line comes from the voice that runs on this PC, so it needs the tutors' own voices too,
+After you say a Chinese sentence, Compare my tones draws the pitch of each syllable beside
+those of Orby. Say it, under a correction, does so as well. This needs listening for this PC. Orby's
+line comes from the voice that runs on this PC, so it needs Orby's own voices too,
 even if you hear another one.
 
 The orb shows how the tutor takes what you say: happy, amused, surprised, curious, sad,
@@ -72,7 +94,7 @@ Settings switches the sounds and the movement off.
   desktop apps use it.
 - **Orbish does not understand you.** In Settings, Copy a performance report says how the last
   attempt to listen ended.
-- **A language stays silent.** In Settings, download the tutors' own voices. No Windows
+- **A language stays silent.** In Settings, download Orby's own voices. No Windows
   voice is needed.
 - **Orbish does not open.** The reason is in `%LOCALAPPDATA%\Orbish\log.txt`.
 
@@ -84,8 +106,28 @@ the language model, the voices and the recognizers.
 Learning data is in `%APPDATA%\Orbish\data.json`. Orbish accepts connections only from
 this PC.
 
+## What the method rests on
+
+- **Spacing.** Cards and mistakes return after 1, 3, 7, 16, 35 and 80 days. Spaced practice has a
+  [medium to large effect on learning a second language](https://ir.lib.uwo.ca/etd/8600/) (48 experiments).
+- **Recall with feedback.** Each phrase is said from memory, soon after it was heard, because
+  [recalling helps most when it succeeds](https://www.cambridge.org/core/product/4D03D1F5169B719D90F14BBE474015F5).
+- **Your own correction first.** [Being prompted to put a mistake right helped more than being given
+  the right version](https://www.cambridge.org/core/product/4999EE1C8379B2BF026B148EAF373CA1) (15 classroom studies).
+- **First alone, then mixed.** Mixing helps in many subjects, but for
+  [words, practising them in blocks did better](https://pubmed.ncbi.nlm.nih.gov/31556629/). So new phrases come together
+  first and are mixed afterwards.
+
+The evidence is weaker for games and rewards: they helped learning, but
+[the effect on motivation did not hold in the stricter studies](https://link.springer.com/article/10.1007/s10648-019-09498-w).
+None of these studies tested Orbish itself, and the number of lessons and minutes is our own choice.
+
 ## Limits
 
+- The level test looks at up to fifteen short sentences that you say. It does not measure listening, reading or
+  a longer conversation.
+- The phrases of the forty lessons on the path were written with care but not checked by native speakers. Those of the topics are
+  written by the language model on your PC.
 - A model of this size misses some mistakes and sometimes explains one badly. Treat a
   correction as good advice, not as a rule book.
 - Say it again shows which words were recognized. It is not a pronunciation score, and a
@@ -106,7 +148,7 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
 - `main.mjs` opens the window, adds the entry in the Start menu, and starts and ends the server.
 - `server.mjs` is the server that only this PC can reach. It runs in a process of its own.
 - `folders.mjs` says where Orbish keeps its files.
-- `voices.mjs` and `unpack.mjs` download the tutors' voices and speak with them.
+- `voices.mjs` and `unpack.mjs` download Orby's voices and speak with them.
 - `hearing.mjs` recognizes speech, and `silero_vad.onnx` tells it where speech begins and ends.
 - `tones.mjs` follows the pitch of a Chinese sentence, syllable by syllable. The pinyin comes
   from [pinyin-pro](https://github.com/zh-lx/pinyin-pro) (MIT). `web/tones.js` draws the curves.
@@ -115,7 +157,8 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
   `microphone.js` and `recorder.js` (recording for the recognition on this PC),
   `store.js` (learning data), `compare.js` (say it again, and what a correction changed),
   `poster.js` (the large titles), `flags.js` (the flags),
-  `stage.js` (the orb and its faces), `encounters.js` (what random encounters are made of and
+  `stage.js` (the orb and its faces), `course.js` (what the lessons teach), `lessons.js` (what is
+  open, how a lesson runs, and the level test), `tree.js` (the map), `plan.js` (the plan of the day), `encounters.js` (what random encounters are made of and
   who returns), `drill.js` (the
   practice of a mistake).
   `orb-dawn.webp` was rendered beforehand, so that the orb takes almost nothing from the
