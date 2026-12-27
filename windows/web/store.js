@@ -23,6 +23,8 @@ const emptyLanguage = () => ({
   focus: "",
   cards: [],
   reported: [], // phrases that seem wrong, and rest until they are put back: { front, back, pinyin, at }
+  storyLevel: null, // of the stories, if it was chosen
+  stories: {}, // by id: { heard, told } as times
   sessions: [],
   pending: null, // a finished conversation whose recap has not been written yet
 });
@@ -126,6 +128,13 @@ export function addPhrases(target, phrases, now = Date.now()) {
   const before = target.cards.length;
   addCards(target, phrases.map(({ english, answer, pinyin }) => ({ front: answer, ...(pinyin && { pinyin }), back: english, example: "" })), now);
   for (const card of target.cards.slice(before)) gradeCard(card, true, now);
+}
+
+/** Keeps words of a story. They were only met, not recalled, so they return tomorrow as new cards. */
+export function addWords(target, words, now = Date.now()) {
+  const before = target.cards.length;
+  addCards(target, words, now);
+  for (const card of target.cards.slice(before)) card.due = dayStart(1, now);
 }
 
 export const isReported = (target, front) => target.reported.some((x) => x.front === front);
