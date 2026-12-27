@@ -5,16 +5,17 @@ import { makePlan, newClock, planText, tick, touch } from "./plan.js";
 import { treeView } from "./tree.js";
 import * as store from "./store.js";
 import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, downloadVoices, complicationNote, inventEncounter, judge, lastSpeed, partialField, partialReply, performance as modelPerformance, status, systemPrompt, translate, tutorTurn, warm, writeExercises, writePhrases, writeRecap } from "./tutor.js";
-import { amend, caught, compare } from "./compare.js";
+import { amend, caught, compare, units } from "./compare.js";
 import { addExercises, isOver, isPassed, newDrill, nextExercise, setVerdict } from "./drill.js";
 import { whoReturns } from "./encounters.js";
 import * as voice from "./voice.js";
-import { enliven, nudge } from "./glass.js";
+import { enliven, nudge, setLight } from "./glass.js";
 import * as sounds from "./sounds.js";
 import { readTones, tonesView } from "./tones.js";
 import { flag } from "./flags.js";
 import { halves, poster, titleView } from "./poster.js";
-import { mark, setStage, stage } from "./stage.js";
+import { dress, mark, setStage, stage } from "./stage.js";
+import { KINDS, buy, earn, find, itemsOf, look, money, owns, rewardDay, stillTables, wear, whenEarned } from "./shop.js";
 
 const app = document.getElementById("app");
 const toastBox = document.getElementById("toast");
@@ -39,6 +40,7 @@ let encounter = null; // the encounter on offer: { busy, error, scene, abort, wi
 let drill = null; // the practice of a mistake in progress, from drill.js, with what the screen needs
 let talk = null; // the conversation in progress
 let recap = null; // { busy, error, result } for the conversation just finished
+let trying = null; // the item of the shop that the orb shows, though it may not be owned
 let review = null; // the card in hand: { card, verdict, turned }, with what the screen needs
 
 let toastTimer;
@@ -48,6 +50,32 @@ function toast(message) {
   toastBox.className = "show";
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (toastBox.className = ""), 4500);
+}
+
+const earnedBox = document.getElementById("earned");
+let earnedNow = 0; // what the box on screen adds up to
+let earnedTimer;
+whenEarned((amount) => {
+  earnedNow += amount;
+  earnedBox.textContent = `+${money(earnedNow)}`;
+  earnedBox.className = "show";
+  if ($("#sparks")) $("#sparks").textContent = store.state.sparks;
+  clearTimeout(earnedTimer);
+  earnedTimer = setTimeout(() => {
+    earnedBox.className = "";
+    earnedNow = 0;
+  }, 2500);
+});
+
+/** Gives the orb what was chosen in the shop, or what is being tried on there. */
+function dressUp(trying) {
+  const { light, face, wear: worn } = look(trying);
+  setLight(light);
+  dress(worn);
+  document.documentElement.dataset.around = worn.around ? worn.id : "";
+  document.documentElement.style.setProperty("--pixels", face.color);
+  stillTables(light).forEach((table, i) => document.querySelectorAll("#still [tableValues]")[i].setAttribute("tableValues", table));
+  document.documentElement.style.setProperty("--still", light.price ? "url(#still)" : "none");
 }
 
 const current = () => LANGUAGES[store.state.current];
@@ -194,7 +222,8 @@ function today() {
   const spent = store.minutesToday();
   const days = store.streak();
   return `<div class="today"><p><b>${spent}</b> of ${goal} minutes today</p><progress max="${goal}" value="${Math.min(spent, goal)}" aria-label="Minutes today"></progress>
-    <p><b>${days}</b> ${days === 1 ? "day" : "days"} in a row</p></div>`;
+    <p><b>${days}</b> ${days === 1 ? "day" : "days"} in a row</p>
+    <p><b id="sparks">${store.state.sparks}</b> ${money(store.state.sparks).split(" ")[1]} <button class="link" data-do="go" data-arg="shop">Shop</button></p></div>`;
 }
 
 /** Orby, ready to talk. */
@@ -216,6 +245,26 @@ function situationsScreen() {
   return `${nav()}${homeNotices()}
     ${poster(pick.title, stage("idle", pick.face), `<div class="offer"><div class="due"></div><div id="offer">${offer(pick)}</div><div class="focus"></div></div>
       <div class="picks">${all.map((o) => `<button data-do="pick" data-arg="${o.id}" aria-pressed="${o === pick}">${o.short ?? o.title}</button>`).join("")}</div>`)}`;
+}
+
+/** Colours and things to wear. Whatever is chosen is shown on the orb at once, and paid for only with Buy. */
+function shopScreen() {
+  return `${nav()}<div class="shop">${stage("idle", "happy")}<div class="goods">
+    <div class="stack"><h1>Shop</h1><p><b id="sparks">${store.state.sparks}</b> ${money(store.state.sparks).split(" ")[1]} to spend. Only learning earns them.</p></div>
+    ${Object.entries(KINDS).map(([kind, title]) => `<div class="stack"><h2>${title}</h2><div class="items" role="group" aria-label="${title}">${itemsOf(kind).map(good).join("")}</div></div>`).join("")}
+    <div class="till" id="till">${till()}</div></div></div>`;
+}
+
+function good(item) {
+  const on = look(trying)[item.kind] === item;
+  const swatch = item.color ?? (item.colors && `linear-gradient(${item.colors.slice(0, 5).join(",")})`);
+  return `<button data-do="tryOn" data-arg="${item.id}" aria-pressed="${on}">${swatch ? `<i style="background:${swatch}"></i>` : ""}<span>${item.name}</span><small>${look()[item.kind] === item ? "On" : owns(item) ? "Yours" : item.price}</small></button>`;
+}
+
+function till() {
+  if (!trying || owns(trying)) return `<p class="soft">Choose something to see it on ${NAME}.</p>`;
+  const missing = trying.price - store.state.sparks;
+  return `<button class="primary" data-do="buy" ${missing > 0 ? "disabled" : ""}>Buy ${esc(trying.name)} for ${money(trying.price)}</button>${missing > 0 ? `<p class="soft">${money(missing)} more to go.</p>` : ""}`;
 }
 
 // ---- Welcome -----------------------------------------------------------------
@@ -299,14 +348,14 @@ function learning() {
     return `<p class="tag">New phrase ${run.at + 1} of ${count}. Listen, then say it.</p>
       <div class="stack"><p class="ask" lang="${speech}">${quiz.units ? marked(quiz.units, store.state.current === "zh") : esc(phrase.answer)}</p>${phrase.pinyin ? `<p class="pinyin">${esc(phrase.pinyin)}</p>` : ""}<p class="soft">${esc(phrase.english)}</p></div>
       <p class="live" id="live">${esc(on ? quiz.partial || "Listening" : quiz.units ? (quiz.units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : "")}</p>
-      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayQuiz" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space">${MIC}</button>` : ""}<button class="primary" id="next" data-do="quizOn">Next</button></div>`;
+      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayQuiz" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space">${MIC}</button>` : ""}<button class="primary" id="next" data-do="quizOn">Next</button></div>`;
   }
   const left = run.queue.length - run.at;
   return `<p class="soft">From memory, ${left} to go</p>
     <div class="stack"><p class="tag">Say in ${name}</p><h1 class="ask">${esc(phrase.english)}</h1></div>
     ${run.verdict ? `<div class="fix">${run.verdict.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${run.verdict.right || !quiz.said ? esc(run.verdict.better) : amended(quiz.said, run.verdict.better)}</p>
         ${run.verdict.pinyin ? `<p class="pinyin">${esc(run.verdict.pinyin)}</p>` : ""}${run.verdict.why ? `<p>${esc(run.verdict.why)}</p>` : ""}${run.verdict.right ? "" : `<p class="soft">It comes back at the end.</p>`}</div>
-      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button><button class="primary" id="next" data-do="quizOn">Next</button></div>`
+      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}<button class="primary" id="next" data-do="quizOn">Next</button></div>`
       : `${run.hint ? `<div class="fix"><p class="better" lang="${speech}">${blur(run.hint.said, run.hint.better)}</p><p class="soft">${tryAgain(run.hint)}</p></div>` : ""}
       ${answering(quiz, "sayQuiz", "quiz")}<button class="link" data-do="pass" ${mood === "thinking" ? "disabled" : ""}>Show me</button>`}`;
 }
@@ -381,7 +430,7 @@ function lines() {
 /** How much of the screen the words need beside the orb. */
 function amountOfWords() {
   const shown = talk.lines.slice(present());
-  if (talk.history || shown.some((x) => x.tones || x.reading || x.dictation || x.fix?.result)) return "most";
+  if (talk.history || shown.some((x) => x.tones || x.reading || x.dictation || x.repeat || x.fix?.result)) return "most";
   return shown.some((x) => x.fix) ? "more" : "some";
 }
 
@@ -424,23 +473,31 @@ function dictation({ written, units, inPinyin }) {
 function line(item, index) {
   const speech = current().speech;
   if (item.who === "me") {
-    return `<p class="mine" lang="${speech}">${esc(item.text)}</p>${item.fix ? correction(item.fix, index) : ownTones(item, index)}`;
+    return `<p class="mine" lang="${speech}">${esc(item.text)}</p>${item.fix ? correction(item, index) : ownTones(item, index)}`;
   }
   if (isHidden(item)) return hiddenLine(item, index);
   return `<div class="tutor ${item.ready ? "ready" : ""}"><p class="say ${item.text.length > (store.state.current === "zh" ? 32 : 80) ? "long" : ""}" lang="${speech}">${esc(item.text)}</p>
     ${item.pinyin ? `<p class="pinyin">${esc(item.pinyin)}</p>` : ""}
     ${store.state.translations && item.translation ? `<p class="soft">${esc(item.translation)}</p>` : ""}
     ${item.dictation ? dictation(item.dictation) : ""}
+    ${item.repeat ? repeated(item.repeat, index) : ""}
     ${item.ready && index < present() ? `<div class="links">${again(index)}</div>` : ""}</div>`;
 }
 
-const again = (index, off = "") => `<button data-do="replay" data-arg="${index}" ${off}>Play again</button><button data-do="slow" data-arg="${index}" ${off}>Slower</button>`;
+const again = (index, off = "") => `<button data-do="replay" data-arg="${index}" ${off}>Play again</button><button data-do="slow" data-arg="${index}" ${off}>Slower</button>${canListen() ? `<button data-do="repeat" data-arg="${index}" ${off || (isHidden(talk.lines[index] ?? {}) ? "disabled" : "")}>Say it</button>` : ""}`;
+
+/** How the learner said a sentence of the tutor's, or a corrected one. */
+const repeated = ({ units, recording }, index) => `<div class="stack repeat"><p lang="${current().speech}">${marked(units, store.state.current === "zh")}</p>
+  <div class="links"><span class="small soft">${units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized."}</span>${recording ? `<button data-do="hearTry" data-arg="${index}">Hear me</button>` : ""}</div></div>`;
 
 const READING = `<p class="small soft">Reading the tones</p>`;
 
 /** Offers to compare the tones of a sentence that needed no correction, or shows them. */
 const ownTones = ({ recording, reading, tones }, index) =>
-  reading ? READING : tones ? tonesView(tones, current().tutor) : recording && store.state.current === "zh" ? `<div class="links"><button data-do="tones" data-arg="${index}">Compare my tones</button></div>` : "";
+  `${reading ? READING : tones ? tonesView(tones, current().tutor) : ""}${recording ? `<div class="links">${hearMe(index)}${store.state.current === "zh" && !reading && !tones ? `<button data-do="tones" data-arg="${index}">Compare my tones</button>` : ""}</div>` : ""}`;
+
+const hearAnswer = ({ recording }) => (recording ? `<button class="quiet" data-do="hearMyAnswer">Hear me</button>` : "");
+const hearMe = (index) => `<button data-do="hearMe" data-arg="${index}">Hear me</button>`;
 
 /** What was said, with the words that the correction does not keep out of focus. */
 const blur = (said, better) => mark(said, compare(said, better, store.state.current)).map(({ text, off }) => (off ? `<span class="off">${esc(text)}</span>` : esc(text))).join("");
@@ -457,21 +514,21 @@ function amended(said, better) {
 /** In a lesson the learner tries to put a mistake right before the answer is shown. */
 const isClosed = (fix) => talk.scene.lesson && !fix.open;
 
-function closedCorrection(fix, index) {
+function closedCorrection({ fix, recording }, index) {
   return `<div class="fix"><p class="better" lang="${current().speech}">${blur(fix.said, fix.better)}</p><p class="soft">${tryAgain(fix)}</p>
-    <div class="links">${canListen() ? `<button data-do="tryFix" data-arg="${index}">Say it again</button>` : ""}<button data-do="openFix" data-arg="${index}">Show the answer</button></div>
+    <div class="links">${canListen() ? `<button data-do="tryFix" data-arg="${index}">Say it again</button>` : ""}${recording ? hearMe(index) : ""}<button data-do="openFix" data-arg="${index}">Show the answer</button></div>
     ${canListen() ? "" : `<form class="type" data-submit="fix"><input id="fixed" name="fixed" aria-label="Your sentence, put right" placeholder="Write it again" autocomplete="off" lang="${current().speech}"><button class="quiet">Check</button></form>`}</div>`;
 }
 
-function correction(fix, index) {
-  if (isClosed(fix)) return closedCorrection(fix, index);
+function correction(item, index) {
+  const { fix } = item;
+  if (isClosed(fix)) return closedCorrection(item, index);
   const tries = fix.result
-    ? `<p lang="${current().speech}">${marked(fix.result, store.state.current === "zh")}</p>
-       <p class="small soft">${fix.result.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized."}</p>${fix.reading ? READING : fix.tones ? tonesView(fix.tones, current().tutor) : ""}`
+    ? `${repeated({ units: fix.result, recording: fix.recording }, index)}${fix.reading ? READING : fix.tones ? tonesView(fix.tones, current().tutor) : ""}`
     : "";
   return `<div class="fix"><p class="better" lang="${current().speech}">${amended(fix.said, fix.better)}</p>
     ${fix.pinyin ? `<p class="pinyin">${esc(fix.pinyin)}</p>` : ""}
-    <div class="links"><span>${esc(fix.why)}</span><button data-do="hearFix" data-arg="${index}">Hear it</button>${canListen() ? `<button data-do="tryFix" data-arg="${index}">Say it</button>` : ""}</div>${tries}</div>`;
+    <div class="links"><span>${esc(fix.why)}</span><button data-do="hearFix" data-arg="${index}">Hear it</button>${canListen() ? `<button data-do="tryFix" data-arg="${index}">Say it</button>` : ""}${item.recording ? hearMe(index) : ""}</div>${tries}</div>`;
 }
 
 function controls() {
@@ -531,11 +588,12 @@ function answering(d, say, submit) {
       <form class="type" data-submit="${submit}"><input id="exercise" name="exercise" aria-label="Type your answer" placeholder="Or type it" autocomplete="off" lang="${current().speech}" value="${esc(d.said ?? "")}" ${busy ? "disabled" : ""}><button class="quiet" ${busy ? "disabled" : ""}>Check</button></form></div>`;
 }
 
-function verdict({ verdict: v, said }) {
+function verdict(d) {
+  const { verdict: v, said } = d;
   const { speech } = current();
   return `<div class="fix">${v.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${v.right ? esc(said) : amended(said, v.better)}</p>
       ${v.pinyin ? `<p class="pinyin">${esc(v.pinyin)}</p>` : ""}${v.why ? `<p>${esc(v.why)}</p>` : ""}</div>
-    <div class="row"><button class="quiet" data-do="hearExercise">Hear it</button>${v.right ? "" : `<button class="quiet" data-do="repeatExercise">Say it again</button>`}<button class="primary" id="next" data-do="nextExercise">Next</button></div>`;
+    <div class="row"><button class="quiet" data-do="hearExercise">Hear it</button>${hearAnswer(d)}${v.right ? "" : `<button class="quiet" data-do="repeatExercise">Say it again</button>`}<button class="primary" id="next" data-do="nextExercise">Next</button></div>`;
 }
 
 function practised() {
@@ -588,7 +646,7 @@ function cardControls() {
     <button class="link soft" data-do="giveUpCard" ${mood === "thinking" ? "disabled" : ""}>I don't know</button>`;
   const heard = units ? (units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : v.right ? "" : "Now say it once yourself";
   return `<p class="live" id="live">${esc(on ? partial || "Listening" : heard)}</p>
-    <div class="row"><button class="quiet" data-do="hearCard">Hear it</button>${mic}<button class="primary" id="next" data-do="nextCard">Next</button></div>
+    <div class="row"><button class="quiet" data-do="hearCard">Hear it</button>${hearAnswer(review)}${mic}<button class="primary" id="next" data-do="nextCard">Next</button></div>
     ${!v.right && said ? `<button class="link soft" data-do="misheard">I said it right, ${NAME} misheard</button>` : ""}`;
 }
 
@@ -638,7 +696,7 @@ const voiceOptions = () => {
 
 let eraseArmed = false;
 
-const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: situationsScreen, lessons: lessonsScreen, quiz: quizScreen, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, settings: settingsScreen };
+const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: situationsScreen, lessons: lessonsScreen, quiz: quizScreen, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, shop: shopScreen, settings: settingsScreen };
 
 function render() {
   app.innerHTML = SCREENS[view]();
@@ -849,6 +907,7 @@ async function tutorAnswers() {
     t.early ||= value.scene_done && !reached;
     t.face = reached && !t.done ? "proud" : value.feeling;
     if (reached && !t.done) signalLater(t, "done");
+    if (reached && !t.done) earn("aim");
     t.done ||= reached;
     if (t.mood === "thinking") t.mood = "idle";
     refreshTalk();
@@ -894,6 +953,7 @@ async function correct(t, mine, messages) {
     mine.fix = await check({ ...request(t.abort.signal), system: t.system, messages, said: mine.text });
     if (!live(t)) return;
     if (mine.fix) refreshTalk();
+    else if (units(mine.text, store.state.current).length >= 3) earn("sentence");
     // By now the learner may have moved on to the next answer.
     if (t.lines.findLast((x) => x.who === "me") === mine) signalLater(t, mine.fix ? "wrong" : "right");
   } catch (error) {
@@ -1032,6 +1092,7 @@ async function finishRecap() {
     if (result.reached) {
       Object.assign(mine, { passed: true, opened: finishLesson(pending.lesson) });
       tick(todaysPlan(), "use", { lesson: pending.lesson });
+      earn("aim");
     }
     p.pending = null;
     store.save();
@@ -1097,7 +1158,7 @@ async function moreExercises() {
 /** Records one answer for an exercise `d`, as long as it is `mine()`, and passes it to `use`. */
 function listenInto(d, mine, refresh, use) {
   sounds.hush();
-  Object.assign(d, { partial: "", problem: "", said: "" });
+  Object.assign(d, { partial: "", problem: "", said: "", recording: null });
   voice.listen(store.state.current, store.state.pause, {
     onListening: () => {
       if (!mine()) return;
@@ -1109,7 +1170,11 @@ function listenInto(d, mine, refresh, use) {
       d.partial = text;
       if (text && $("#live")) $("#live").textContent = text;
     },
-    onHeard: (text) => mine() && use(text),
+    onHeard: (text, recording) => {
+      if (!mine()) return;
+      d.recording = recording;
+      use(text);
+    },
     onError: (message) => {
       if (!mine()) return;
       d.mood = "idle";
@@ -1152,7 +1217,7 @@ function goOn() {
   voice.stopSpeaking();
   sounds.hush();
   nextExercise(d);
-  Object.assign(d, { said: "", face: "calm" });
+  Object.assign(d, { said: "", face: "calm", recording: null });
   if (isOver(d)) {
     const p = store.lang();
     const { current: id } = store.state;
@@ -1160,7 +1225,10 @@ function goOn() {
     d.grade = store.gradeMistake(p, d.mistake, d.passed, id);
     keep({ at: d.startedAt, minutes: touch(d.clock), title: "Practice of a mistake", kind: "mistake" });
     d.face = d.passed ? "proud" : "wink";
-    if (d.passed) signal("done");
+    if (d.passed) {
+      signal("done");
+      if (d.grade.counted) earn("practice");
+    }
   } else if (!d.items[d.at]) {
     // The rest is still being written, or could not be.
     Object.assign(d, d.error ? { face: "broken" } : { mood: "thinking" });
@@ -1183,6 +1251,7 @@ function keep({ at, minutes, title, kind, finished = true, lesson }) {
   const session = { at, minutes, title, summary: "", kind, finished };
   p.sessions.push(session);
   if (finished) tick(todaysPlan(), kind, { lesson });
+  rewardDay();
   store.save();
   return session;
 }
@@ -1280,6 +1349,7 @@ async function checkQuiz(said) {
     if (quiz !== q) return;
     if (test) return graded(result.right);
     const how = answered(run, { ...result, said });
+    if (how === "right") earn(run.tries ? "retry" : "right");
     if (how === "try") q.said = "";
     Object.assign(q, { mood: "idle", face: how === "right" ? "happy" : how === "try" ? "curious" : "wink" });
     if ($("#exercise")) $("#exercise").value = "";
@@ -1339,11 +1409,12 @@ function quizOn() {
   sounds.hush();
   touch(q.clock);
   advance(q.run);
-  Object.assign(q, { mood: "idle", face: "calm", said: "", problem: "", units: null });
+  Object.assign(q, { mood: "idle", face: "calm", said: "", problem: "", units: null, recording: null });
   if ($("#exercise")) $("#exercise").value = "";
   const now = step(q.run);
   if (!now) {
     const p = store.lang();
+    if (!p.lessons[q.lesson.id]?.learned) earn("learned");
     p.lessons[q.lesson.id] = { ...p.lessons[q.lesson.id], learned: Date.now() };
     store.addPhrases(p, q.phrases);
     q.recorded = true;
@@ -1457,6 +1528,7 @@ function grade(knew) {
   store.gradeCard(review.card, knew);
   if (knew) {
     reviewing.count += 1;
+    earn("right");
     tick(todaysPlan(), "cards");
   }
   store.save();
@@ -1548,6 +1620,30 @@ async function showDownload(state, download) {
   checkSetup();
 }
 
+/** Rewards a sentence that was said again, the first time all of it was understood. */
+function rewardOnce(place, all) {
+  if (!all || place.rewarded) return;
+  place.rewarded = true;
+  earn("sentence");
+}
+
+/** Plays the learner's own voice. */
+function playMine(recording) {
+  if (!recording || voice.isListening()) return;
+  sounds.hush();
+  voice.playRecording(recording);
+}
+
+function refreshShop() {
+  if (view !== "shop") return;
+  dressUp(trying);
+  const focused = document.activeElement?.dataset.arg;
+  const { scrollTop } = $(".goods");
+  render();
+  $(".goods").scrollTop = scrollTop;
+  if (focused) $(`.items [data-arg="${focused}"]`)?.focus({ preventScroll: true });
+}
+
 // ---- Actions ---------------------------------------------------------------
 
 const actions = {
@@ -1558,6 +1654,10 @@ const actions = {
     dropCard();
     closeReview();
     if (id !== "home") welcome.again = false;
+    if (view === "shop") {
+      trying = null;
+      dressUp();
+    }
     eraseArmed = false;
     go(id);
     if (id === "settings") checkEngine();
@@ -1701,6 +1801,36 @@ const actions = {
     talk.lines[i].shown = true;
     refreshTalk();
   },
+  repeat: (i) => {
+    if (voice.isListening()) return;
+    const item = talk.lines[i];
+    talk.follow = false;
+    record((heard, recording) => {
+      item.repeat = { units: compare(item.text, heard, store.state.current), recording };
+      const all = item.repeat.units.every((u) => u.heard);
+      talk.face = all ? "proud" : "wink";
+      refreshTalk();
+      signal(all ? "right" : "wrong");
+      rewardOnce(item, all);
+    });
+  },
+  hearMe: (i) => playMine(talk.lines[i].recording),
+  hearTry: (i) => playMine((talk.lines[i].repeat ?? talk.lines[i].fix).recording),
+  hearMyAnswer: () => playMine((view === "review" ? review : view === "quiz" ? quiz : drill).recording),
+  tryOn: (id) => {
+    const item = find(id);
+    trying = item;
+    if (owns(item)) {
+      wear(item);
+      store.save();
+    }
+    refreshShop();
+  },
+  buy: () => {
+    if (!buy(trying)) return;
+    signal("done");
+    refreshShop();
+  },
   replay: (i) => sayOlder(talk.lines[i].text),
   slow: (i) => sayOlder(talk.lines[i].text, 0.6),
   hearFix: (i) => sayOlder(talk.lines[i].fix.better),
@@ -1716,11 +1846,13 @@ const actions = {
     record((heard, recording) => {
       fix.tones = null;
       fix.open = true;
+      fix.recording = recording;
       if (recording && store.state.current === "zh") findTones(fix, recording, fix.better);
       fix.result = compare(fix.better, heard, store.state.current);
       talk.face = fix.result.every((u) => u.heard) ? "proud" : "wink";
       refreshTalk();
       signal(fix.result.every((u) => u.heard) ? "right" : "wrong");
+      rewardOnce(fix, fix.result.every((u) => u.heard));
     });
   },
   tones: (i) => {
@@ -1796,6 +1928,7 @@ const actions = {
     eraseArmed = false;
     welcome = { at: 0, level: null, again: false };
     store.reset();
+    dressUp();
     go("home");
   },
 };
@@ -1809,7 +1942,7 @@ const submits = {
     const text = data.get("exercise").trim();
     if (!text || quiz.mood === "thinking") return;
     voice.cancelListening();
-    quiz.typed = true;
+    Object.assign(quiz, { typed: true, recording: null });
     checkQuiz(text);
   },
   fix: (data) => {
@@ -1848,6 +1981,7 @@ const submits = {
     const text = data.get("exercise").trim();
     if (!text || drill.mood === "thinking") return;
     voice.cancelListening();
+    drill.recording = null;
     checkExercise(text);
   },
   restore: (data) => {
@@ -1858,6 +1992,7 @@ const submits = {
       return toast("That text is not an Orbish backup. Nothing was changed.");
     }
     toast("Backup restored.");
+    dressUp();
     render();
   },
 };
@@ -1984,7 +2119,10 @@ addEventListener("keydown", (event) => {
 voice.onVoices(() => view === "settings" && !app.contains(document.activeElement) && render());
 store.whenSaveFails(() => toast("Orbish could not save. Check that it is still running and the disk is not full."));
 
-store.load().then(checkSetup, (error) => {
+store.load().then(() => {
+  dressUp();
+  checkSetup();
+}, (error) => {
   console.error(error);
   app.innerHTML = `<div class="page"><div class="wide"><h1>Your data could not be read</h1><p>Nothing was changed. The file is data.json, in the Orbish folder under AppData, Roaming.</p></div></div>`;
 });

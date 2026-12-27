@@ -54,9 +54,16 @@ say so below the card.
 Situations shows one at a time, all open from the start. The arrows on the screen or the keyboard, or the
 names along the bottom, choose another. Start begins it.
 
+Sparks are the app's own money. Nothing in Orbish costs real money. Right answers, finished lessons, situations whose
+aim you reach and your daily minutes earn them, and a mistake never costs any. The shop, below the days in a
+row, sells looks for Orby: colours for its light and its face, and things to wear. Choose one to see it on
+Orby before you buy it. The first look is always yours.
+
 In a conversation the screen holds the tutor's latest sentence. If yours had a mistake, it stands
 above, with the wrong words struck out and the right ones beside them. Earlier lines brings back
-the rest, and Type instead opens a box for writing.
+the rest, and Type instead opens a box for writing. Say it lets you repeat the tutor's sentence, and shows which
+words were understood; it does not count as your answer. Hear me plays your own voice. Recordings stay in
+memory and are gone when the conversation ends.
 
 Random encounter, among the situations, makes up an everyday one to act out: who you
 meet, what has happened and what to achieve. Another one makes up the next.
@@ -165,7 +172,7 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
   `stage.js` (the orb and its faces), `course.js` (what the lessons teach), `lessons.js` (what is
   open, how a lesson runs, and the level test), `tree.js` (the map), `plan.js` (the plan of the day), `encounters.js` (what random encounters are made of and
   who returns), `drill.js` (the
-  practice of a mistake).
+  practice of a mistake), `shop.js` (the sparks: what earns them, and what they buy).
   `orb-dawn.webp` was rendered beforehand, so that the orb takes almost nothing from the
   graphics card, which the language model needs.
   `glass.js` moves its light and outline with a small shader, and `sounds.js` makes the
