@@ -16,7 +16,7 @@ import { readTones, tonesView } from "./tones.js";
 import { flag } from "./flags.js";
 import { halves, poster, titleView } from "./poster.js";
 import { dress, mark, setStage, stage } from "./stage.js";
-import { KINDS, buy, earn, find, itemsOf, look, money, owns, rewardDay, stillTables, wear, whenEarned } from "./shop.js";
+import { KINDS, accents, buy, earn, find, itemsOf, look, money, owns, portrait, rewardDay, stillTables, wear, whenEarned } from "./shop.js";
 
 const app = document.getElementById("app");
 const toastBox = document.getElementById("toast");
@@ -72,6 +72,8 @@ whenEarned((amount) => {
 function dressUp(trying) {
   const { light, face, wear: worn } = look(trying);
   setLight(light);
+  const { style } = document.documentElement;
+  for (const [name, color] of Object.entries(accents(light))) color ? style.setProperty(name, color) : style.removeProperty(name);
   dress(worn);
   document.documentElement.dataset.around = worn.around ? worn.id : "";
   document.documentElement.style.setProperty("--pixels", face.color);
@@ -133,15 +135,17 @@ const header = (left = "", right = "") => `<header class="bar"><div class="left"
 const languageBar = () => `<div class="languages">${Object.entries(LANGUAGES).map(([id, l]) =>
   `<button data-do="language" data-arg="${id}" aria-pressed="${id === store.state.current}">${flag(id)}${l.name}</button>`).join("")}</div>`;
 
+/** What the entry Learn holds, as a second row of tabs. */
+const PARTS = { lessons: "Lessons", situations: "Situations" };
+
 /** The top of the main screens. `left` replaces the languages where they cannot be changed. */
-const nav = (left = languageBar()) => header(left, `<nav class="tabs">${[
-  ["home", "Talk"],
-  ["lessons", "Lessons"],
-  ["situations", "Situations"],
-  ["review", `Review${store.dueCards(store.lang()).length ? ` (${store.dueCards(store.lang()).length})` : ""}`],
-  ["progress", "Progress"],
-  ["settings", "Settings"],
-].map(([id, label]) => `<button data-do="go" data-arg="${id}" ${view === id ? 'aria-current="page"' : ""}>${label}</button>`).join("")}</nav>`);
+const nav = (left = languageBar()) => {
+  const due = store.dueCards(store.lang()).length;
+  const tab = (id, label, on = view === id) => `<button data-do="go" data-arg="${id}" ${on ? 'aria-current="page"' : ""}>${label}</button>`;
+  const learning = Object.hasOwn(PARTS, view);
+  return header(left, `<nav class="tabs" aria-label="Main">${tab("home", "Talk")}${tab("lessons", "Learn", learning)}${tab("review", `Review${due ? ` (${due})` : ""}`)}${tab("progress", "Progress")}${tab("settings", "Settings")}</nav>`)
+    + (learning ? `<nav class="parts" aria-label="Learn">${Object.entries(PARTS).map(([id, label]) => tab(id, label)).join("")}</nav>` : "");
+};
 
 const back = (to = "home") => header(`<button data-do="go" data-arg="${to}">Back</button>`);
 
@@ -256,14 +260,14 @@ function situationsScreen() {
 function shopScreen() {
   return `${nav()}<div class="shop">${stage("idle", "happy")}<div class="goods">
     <div class="stack"><h1>Shop</h1><p><b id="sparks">${store.state.sparks}</b> ${money(store.state.sparks).split(" ")[1]} to spend. Only learning earns them.</p></div>
-    ${Object.entries(KINDS).map(([kind, title]) => `<div class="stack"><h2>${title}</h2><div class="items" role="group" aria-label="${title}">${itemsOf(kind).map(good).join("")}</div></div>`).join("")}
+    ${Object.entries(KINDS).map(([kind, title]) => `<div class="stack"><h2>${title}</h2><div class="items ${kind}" role="group" aria-label="${title}">${itemsOf(kind).map(good).join("")}</div></div>`).join("")}
     <div class="till" id="till">${till()}</div></div></div>`;
 }
 
 function good(item) {
   const on = look(trying)[item.kind] === item;
   const swatch = item.color ?? (item.colors && `linear-gradient(${item.colors.slice(0, 5).join(",")})`);
-  return `<button data-do="tryOn" data-arg="${item.id}" aria-pressed="${on}">${swatch ? `<i style="background:${swatch}"></i>` : ""}<span>${item.name}</span><small>${look()[item.kind] === item ? "On" : owns(item) ? "Yours" : item.price}</small></button>`;
+  return `<button data-do="tryOn" data-arg="${item.id}" aria-pressed="${on}">${item.kind === "wear" ? portrait(item, look(trying)) : `<i style="background:${swatch}"></i>`}<span>${item.name}</span><small>${look()[item.kind] === item ? "On" : owns(item) ? "Yours" : item.price}</small></button>`;
 }
 
 function till() {

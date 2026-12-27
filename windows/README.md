@@ -36,7 +36,7 @@ due, a mistake that is due, the next lesson, and talking for the rest of your mi
 anew each day. Anything finished, however short, keeps the days in a row; the minutes are a goal, not a
 condition. A pause of more than two minutes does not count.
 
-Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
+Learn holds the lessons and the situations. Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
 each lesson opens the next. Everything below your level is open from the start. The topics you
 like branch off from the path, once in each level, and you can leave them out. A lesson takes about ten minutes:
 
@@ -61,7 +61,8 @@ names along the bottom, choose another. Start begins it.
 Sparks are the app's own money. Nothing in Orbish costs real money. Right answers, finished lessons, situations whose
 aim you reach and your daily minutes earn them, and a mistake never costs any. The shop, below the days in a
 row, sells looks for Orby: colours for its light and its face, and things to wear. Choose one to see it on
-Orby before you buy it. The first look is always yours.
+Orby before you buy it. The first look is always yours. The light you choose also colours the lesson map, the
+answer side of the cards and the progress of the day.
 
 In a conversation the screen holds the tutor's latest sentence. If yours had a mistake, it stands
 above, with the wrong words struck out and the right ones beside them. Earlier lines brings back
