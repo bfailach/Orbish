@@ -150,8 +150,11 @@ const shot = (name, p = page) => p.screenshot({ path: `${out}/${name}.png` });
 const tap = (name) => page.click(`[data-do="${name}"]`);
 /** Chooses a situation on the first screen and starts it. */
 const begin = async (id, p = page) => {
-  await p.click(`.tabs [data-arg="${id === "free" ? "home" : "situations"}"]`);
-  if (id !== "free") await p.click(`.picks [data-arg="${id}"]`);
+  await p.click(`.tabs [data-arg="${id === "free" ? "home" : "lessons"}"]`);
+  if (id !== "free") {
+    await p.click('.parts [data-arg="situations"]');
+    await p.click(`.picks [data-arg="${id}"]`);
+  }
   await p.click("#start");
 };
 const answer = async (text, p = page) => {
@@ -204,7 +207,9 @@ for (const id of ["fr", "zh"]) {
   await shot(`3-home-${id}`);
 }
 assert.deepEqual(await page.locator(".plan span").allTextContents(), ["Learn: Tell about your day", "Use it: Tell about your day", (await page.locator(".plan span").allTextContents())[2]]);
-await page.click('.tabs [data-arg="situations"]');
+await page.click('.tabs [data-arg="lessons"]');
+await page.click('.parts [data-arg="situations"]');
+assert.deepEqual(await page.locator("[aria-current=page]").allTextContents(), ["Learn", "Situations"]);
 
 // The arrows go round the situations, and the orb stays where it is.
 await page.evaluate(() => (window.orb = document.querySelector("#stage")));
@@ -353,7 +358,14 @@ assert.deepEqual(await look(), ["crown", 2, "#f4f9ff"]);
 assert.ok(await page.isDisabled('[data-do="buy"]'));
 await page.waitForSelector("text=440 sparks more to go.");
 await shot("8-shop");
+assert.equal(await page.locator(".items.wear .portrait").count(), 6);
+// A light colours the app too, only for as long as it is tried on.
+const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--lit").trim());
+const usual = await accent();
+await page.click('[data-arg="ocean"]');
+assert.equal(await accent(), "#14bec8");
 await page.click('[data-arg="mint"]');
+assert.equal(await accent(), usual);
 assert.deepEqual(await look(), ["", 0, "#8ff5c8"]);
 await tap("buy");
 await page.waitForSelector('[data-arg="mint"] >> text=On');

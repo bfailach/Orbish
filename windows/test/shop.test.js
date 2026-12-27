@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as store from "../web/store.js";
-import { EARN, KINDS, buy, earn, find, itemsOf, look, owns, rewardDay, stillTables, wear, whenEarned } from "../web/shop.js";
+import { EARN, KINDS, accents, buy, earn, find, itemsOf, look, owns, portrait, rewardDay, stillTables, wear, whenEarned } from "../web/shop.js";
 
 globalThis.speechSynthesis = Object.assign(new EventTarget(), { getVoices: () => [{}] });
 const { spokenPart } = await import("../web/voice.js");
@@ -58,6 +58,21 @@ test("every light gives the still picture its colours", () => {
       assert.ok(values.every((x) => x >= 0 && x <= 1));
     }
   }
+});
+
+test("a bought light colours the app, and dawn leaves it as it is", () => {
+  const [dawn, ...others] = itemsOf("light").map(accents);
+  assert.ok(Object.values(dawn).every((color) => color === null)); // which takes away those of another light
+  for (const light of others) {
+    assert.deepEqual(Object.keys(light), Object.keys(dawn));
+    assert.ok(Object.values(light).every((color) => color && !color.includes("undefined")));
+  }
+});
+
+test("everything to wear has a picture of its own", () => {
+  const pictures = itemsOf("wear").map((item) => portrait(item, look()).replaceAll(`p-${item.id}`, ""));
+  assert.equal(new Set(pictures).size, pictures.length);
+  assert.doesNotMatch(pictures.join(""), /NaN|undefined/);
 });
 
 test("a recording is played without the silence around the words", () => {

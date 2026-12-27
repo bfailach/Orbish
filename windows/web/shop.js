@@ -105,3 +105,26 @@ export function rewardDay(now = Date.now()) {
   state.rewardedDay = localDay(now);
   earn("day");
 }
+
+const dim = (color, share) => `color-mix(in oklab, ${color} ${share}%, #000)`;
+
+/** The colours that the app takes from a light. Those of dawn are in styles.css, so it has none here. */
+export function accents({ price, colors: [night, deep, middle, bright, pale] }) {
+  const all = {
+    "--lit": bright, "--rim": pale, "--shine": pale, "--net": bright,
+    "--node": `radial-gradient(circle at 50% 110%, ${bright}, ${dim(middle, 85)} 45%, ${night} 80%)`,
+    "--card": `radial-gradient(120% 100% at 50% 118%, ${bright}, ${dim(middle, 72)} 28%, ${dim(deep, 85)} 58%, ${dim(night, 70)} 88%)`,
+    "--card-rim": bright, "--card-soft": `color-mix(in oklab, ${pale} 30%, #fff)`,
+    "--ring": `conic-gradient(${middle}, ${bright}, ${pale}, ${bright}, ${middle})`,
+    "--fill": `linear-gradient(90deg, ${middle}, ${pale})`, "--tick": pale,
+  };
+  return price ? all : Object.fromEntries(Object.keys(all).map((name) => [name, null]));
+}
+
+/** A small Orby with one thing on. Its parts lie on the grid of stage.js, one unit a cell. */
+export function portrait({ id, parts, around }, { light, face }) {
+  const cells = ([top, ...rows], aside) => rows.flatMap((row, y) => [...row].map((c, x) => (c === "#" ? `M${x - row.length / 2 + aside} ${top + y - 7.5}h1v1h-1z` : ""))).join("");
+  const eyes = `<path fill="${face.color}" d="${cells([3, "..##.......##..", "..##.......##..", "..##.......##..", "..##.......##.."], 1)}${cells([10, "..#.........#..", "...##.....##...", ".....#####....."], 1)}"/>`;
+  return `<svg class="portrait" viewBox="-16 -17 32 32" aria-hidden="true"><defs><linearGradient id="p-${id}" x2="0" y2="1">${["#15161b", "#15161b", ...light.colors.slice(1, 5)].map((c, i) => `<stop offset="${[0, 0.45, 0.6, 0.74, 0.87, 1][i]}" stop-color="${c}"/>`).join("")}</linearGradient></defs>
+    <circle r="11.8" fill="url(#p-${id})" stroke="#5d6274" stroke-width=".7"/>${eyes}${parts.map(([color, ...part]) => `<path fill="${color}" stroke="#121316" stroke-width="1.4" paint-order="stroke" d="${cells(part, around ? 0 : 1)}"/>`).join("")}</svg>`;
+}
