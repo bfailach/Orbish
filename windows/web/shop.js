@@ -14,6 +14,7 @@ export const EARN = {
   learned: 10, // the phrases of a lesson, once
   practice: 15, // a mistake practised and passed
   aim: 20, // of a situation
+  story: 20, // most of a story told in the learner's own words
   day: 20, // the daily minutes
 };
 

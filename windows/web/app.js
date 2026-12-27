@@ -3,8 +3,9 @@ import { COURSE, MOST_TOPICS, TOPICS, topicText } from "./course.js";
 import { advance, allLessons, answered, drop, earlierPhrases, findLesson, gradeTest, lessonState, misheard, newRun, newTest, nextLesson, opener, question, shown, startLevel, step, usable } from "./lessons.js";
 import { makePlan, newClock, planText, tick, touch } from "./plan.js";
 import { treeView } from "./tree.js";
+import { ENOUGH, STORIES, STORY_LEVELS, inLanguage, nextStory, script, storiesFor, storyLevel } from "./stories.js";
 import * as store from "./store.js";
-import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, downloadVoices, complicationNote, inventEncounter, judge, lastSpeed, partialField, partialReply, performance as modelPerformance, status, systemPrompt, translate, tutorTurn, warm, writeExercises, writePhrases, writeRecap } from "./tutor.js";
+import { MODELS, OPENING, TutorError, check, checkTold, downloadHearing, downloadModel, downloadVoices, complicationNote, helpTelling, inventEncounter, judge, lastSpeed, partialField, partialReply, performance as modelPerformance, status, systemPrompt, translate, tutorTurn, warm, weighTold, writeExercises, writePhrases, writeRecap } from "./tutor.js";
 import { amend, caught, compare, units } from "./compare.js";
 import { addExercises, isOver, isPassed, newDrill, nextExercise, setVerdict } from "./drill.js";
 import { whoReturns } from "./encounters.js";
@@ -27,6 +28,8 @@ const MIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 
 let view = "setup";
 let picked = "surprise"; // the situation on offer
+let pickedStory = null; // the story on offer, or null for the next one
+let telling = null; // the story being heard or told
 let welcome = { at: 0, level: null, again: false }; // the first questions
 let chosen = null; // the lesson whose description is shown
 let quiz = null; // the lesson or level test in progress
@@ -97,7 +100,7 @@ const EXERCISES = ["quiz", "practise", "review"];
 function go(next) {
   view = next;
   render();
-  if (EXERCISES.includes(next) || next === "talk") voice.prepareListening(store.state.current, next !== "talk");
+  if (EXERCISES.includes(next) || next === "talk" || next === "story") voice.prepareListening(store.state.current, EXERCISES.includes(next));
 }
 
 // ---- Screens ---------------------------------------------------------------
@@ -136,7 +139,7 @@ const languageBar = () => `<div class="languages">${Object.entries(LANGUAGES).ma
   `<button data-do="language" data-arg="${id}" aria-pressed="${id === store.state.current}">${flag(id)}${l.name}</button>`).join("")}</div>`;
 
 /** What the entry Learn holds, as a second row of tabs. */
-const PARTS = { lessons: "Lessons", situations: "Situations" };
+const PARTS = { lessons: "Lessons", situations: "Situations", stories: "Stories" };
 
 /** The top of the main screens. `left` replaces the languages where they cannot be changed. */
 const nav = (left = languageBar()) => {
@@ -182,6 +185,8 @@ const canListen = () => voice.canListen(store.state.current);
 const lacksHearing = () => ownHearing[store.state.current] === "missing";
 
 const ARROWS = { back: "M20 12H4M10 6l-6 6 6 6", on: "M4 12h16M14 6l6 6-6 6" };
+const PLAY = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>`;
+const PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg>`;
 const arrow = (way, label) => `<button class="arrow" data-do="step" data-arg="${way === "on" ? 1 : -1}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${ARROWS[way]}"/></svg></button>`;
 
 /** The situations, one at a time. `start` is the action that begins it. */
@@ -254,6 +259,30 @@ function situationsScreen() {
   return `${nav()}${homeNotices()}
     ${poster(pick.title, stage("idle", pick.face), `<div class="offer"><div class="due"></div><div id="offer">${offer(pick)}</div><div class="focus"></div></div>
       <div class="picks">${all.map((o) => `<button data-do="pick" data-arg="${o.id}" aria-pressed="${o === pick}">${o.short ?? o.title}</button>`).join("")}</div>`)}`;
+}
+
+/** The stories of one level, one at a time. */
+function storiesScreen() {
+  const all = storiesOnOffer();
+  const story = storyOnOffer();
+  return `${nav()}${homeNotices()}
+    ${poster(story.titles[store.state.current].english, stage("idle", "curious"), `<div class="offer"><div class="due"><label class="level">Level<select id="storyLevel" data-change="storyLevel">${STORY_LEVELS.map((id) => `<option value="${id}" ${id === story.level ? "selected" : ""}>${id} · ${LEVELS[id]}</option>`).join("")}</select></label></div>
+      <div id="offer">${storyOffer(story)}</div><div class="focus"><p class="soft">${all.filter((x) => store.lang().stories[x.id]?.told).length} of ${all.length} told at this level</p></div></div>
+      <div class="picks">${all.map((x) => `<button data-do="pick" data-arg="${x.id}" aria-pressed="${x === story}">${TOPICS[x.topic]}</button>`).join("")}</div>`)}`;
+}
+
+const storiesOnOffer = () => storiesFor(storyLevel(store.lang()), store.state.topics);
+
+function storyOnOffer() {
+  const all = storiesOnOffer();
+  return all.find((x) => x.id === pickedStory) ?? nextStory(store.lang(), all);
+}
+
+function storyOffer(story) {
+  const { title } = inLanguage(story, store.state.current);
+  const told = store.lang().stories[story.id]?.told;
+  return `<p id="about"><b lang="${current().speech}">${esc(title)}</b><br>${told ? `You told it on ${store.localDay(told)}.` : "Listen, read along, then tell it yourself. About 8 minutes."}</p>
+    <div class="start">${arrow("back", "Previous story")}<button class="primary" id="start" data-do="story" data-arg="${story.id}">${PLAY}<span>Listen</span></button>${arrow("on", "Next story")}</div>`;
 }
 
 /** Colours and things to wear. Whatever is chosen is shown on the orb at once, and paid for only with Buy. */
@@ -384,26 +413,35 @@ function showPick(button) {
   if (row) row.scrollLeft += button.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - button.offsetWidth) / 2;
 }
 
-/** Changes the situation on offer without drawing the screen anew, so that the orb stays in motion. */
+/** What the arrows and the row of names go through on this screen: its ids, the one on offer, and how to show one. */
+const offered = () => (view === "stories"
+  ? { ids: storiesOnOffer().map((x) => x.id), on: storyOnOffer().id, take: (id) => (pickedStory = id), show: () => ({ title: storyOnOffer().titles[store.state.current].english, html: storyOffer(storyOnOffer()), face: "curious" }) }
+  : { ids: offers().map((x) => x.id), on: picked, take: (id) => (picked = id), show: () => {
+    const o = offers().find((x) => x.id === picked);
+    return { title: o.title, html: offer(o), face: o.face };
+  } });
+
+/** Changes what is on offer without drawing the screen anew, so that the orb stays in motion. */
 function pick(id) {
-  if (picked === id) return;
+  const { on, take, show } = offered();
+  if (on === id) return;
   const focused = document.activeElement?.closest("#offer [data-do]")?.dataset;
-  picked = id;
-  const o = offers().find((x) => x.id === id);
-  $("#title").innerHTML = titleView(halves(o.title));
+  take(id);
+  const { title, html, face } = show();
+  $("#title").innerHTML = titleView(halves(title));
   $("#title").className = "entering";
-  $("#offer").innerHTML = offer(o);
-  if (focused) $(`#offer [data-do="${focused.do}"][data-arg="${focused.arg}"]`)?.focus();
+  $("#offer").innerHTML = html;
+  if (focused) $(`#offer [data-do="${focused.do}"]${focused.do === "step" ? `[data-arg="${focused.arg}"]` : ""}`)?.focus();
   for (const button of app.querySelectorAll(".picks button")) {
     button.setAttribute("aria-pressed", button.dataset.arg === id);
     if (button.dataset.arg === id) showPick(button);
   }
-  setStage($("#stage"), "idle", o.face);
+  setStage($("#stage"), "idle", face);
 }
 
 function stepOffer(way) {
-  const ids = offers().map((o) => o.id);
-  pick(ids[(ids.indexOf(picked) + Number(way) + ids.length) % ids.length]);
+  const { ids, on } = offered();
+  pick(ids[(ids.indexOf(on) + Number(way) + ids.length) % ids.length]);
 }
 
 function encounterScreen() {
@@ -557,6 +595,96 @@ function controls() {
       ${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="mic" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${off}>${MIC}</button>` : "<span></span>"}
       <div class="right">${t.typing || !canListen() ? `<form class="type" data-submit="type"><input id="typed" name="typed" aria-label="Type your answer" placeholder="Type your answer" autocomplete="off" lang="${current().speech}" ${off}><button class="quiet" ${off}>Send</button></form>` : `<button data-do="typing">Type instead</button>`}</div></div>`;
 }
+
+// ---- Stories -----------------------------------------------------------------
+
+const STEPS = { listen: "Listen", read: "Read along", tell: "Tell it" };
+
+function storyScreen() {
+  const t = telling;
+  if (t.step === "after") return afterStory();
+  return `<div class="talk story" data-words="${t.step === "listen" ? "some" : "more"}" id="talk">
+    ${header(`<span class="where">${flag(store.state.current)}<span lang="${current().speech}">${esc(t.story.title)}</span></span>`, `${t.step === "read" ? `<button data-do="translations">${store.state.translations ? "Hide" : "Show"} English</button>` : ""}<button data-do="go" data-arg="stories">Leave</button>`)}
+    <div class="scene"><ol class="steps" id="steps">${storySteps()}</ol>${stage(t.mood, t.face)}<div class="hint"></div></div>
+    <div class="lines" id="lines">${storyLines()}</div>
+    <div class="controls" id="controls">${storyControls()}</div></div>`;
+}
+
+const storySteps = () => Object.entries(STEPS).map(([id, label]) => `<li><button data-do="storyStep" data-arg="${id}" ${telling.step === id ? 'aria-current="step"' : ""}>${label}</button></li>`).join("");
+
+function storyLines() {
+  const { step, story, at } = telling;
+  if (step === "tell") return tellingLines();
+  const { part } = story.lines[at];
+  const chinese = store.state.current === "zh";
+  const { speech } = current();
+  const shown = story.lines.map((line, i) => ({ ...line, i })).filter((line) => line.part === part);
+  const dots = `<p class="dots" role="img" aria-label="Part ${part + 1} of ${story.parts}">${Array.from({ length: story.parts }, (_, i) => `<i class="${i < part || telling.ended ? "past" : i === part ? "now" : ""}"></i>`).join("")}</p>`;
+  if (step === "listen") return `${dots}<p class="say long unread" aria-label="The text is hidden while you listen">${unread(shown.map((x) => x.text).join(chinese ? "" : " "))}</p>`;
+  const now = story.lines[at];
+  return `${dots}<p class="passage" lang="${speech}">${shown.map((x) => `<button data-do="storyLine" data-arg="${x.i}" ${x.i === at ? 'aria-current="true"' : ""}>${esc(x.text)}</button>`).join(chinese ? "" : " ")}</p>
+    <div class="stack gloss">${now.pinyin ? `<p class="pinyin">${esc(now.pinyin)}</p>` : ""}${store.state.translations ? `<p class="soft">${esc(now.english)}</p>` : ""}</div>`;
+}
+
+function tellingLines() {
+  const { said, help, story } = telling;
+  const { speech } = current();
+  return `${said.length ? `<p class="told" lang="${speech}">${said.map((x) => esc(x.text)).join(store.state.current === "zh" ? "，" : " ")}</p>` : `<p class="say long">Tell the story in your own words</p><p class="soft">Simple sentences are fine, and pauses too. Mistakes are put right at the end.</p>`}
+    ${help ? `<div class="tutor"><p class="say long" lang="${speech}">${esc(help.question)}</p>${help.pinyin ? `<p class="pinyin">${esc(help.pinyin)}</p>` : ""}${store.state.translations ? `<p class="soft">${esc(help.english)}</p>` : ""}</div>` : ""}`;
+}
+
+function storyControls() {
+  const t = telling;
+  if (t.step === "tell") return tellingControls();
+  const next = t.step === "listen" ? ["read", "Read along"] : ["tell", "Now tell it"];
+  const status = t.playing ? "" : t.ended ? (t.step === "listen" ? "Now hear it once more, with the text." : "Your turn.") : "Paused";
+  return `<p class="live" id="live">${status}</p>
+    <div class="keys"><div class="left"><button data-do="storyBack">Back a little</button><button data-do="storySlow" aria-pressed="${t.slow}">${t.slow ? "Normal speed" : "Slower"}</button></div>
+      <button class="mic" data-do="storyPlay" aria-label="${t.playing ? "Pause" : t.ended ? "Play again" : "Play"}" title="Space">${t.playing ? PAUSE : PLAY}</button>
+      <div class="right"><button class="${t.ended ? "primary" : "quiet"}" id="next" data-do="storyStep" data-arg="${next[0]}">${next[1]}</button></div></div>`;
+}
+
+function tellingControls() {
+  const t = telling;
+  const on = t.mood === "listening";
+  const off = t.mood === "thinking" ? "disabled" : "";
+  return `${t.problem ? `<p class="problem">${esc(t.problem)}</p>` : ""}
+    <p class="live ${on && t.partial ? "words" : ""}" id="live">${esc(on ? t.partial || "Listening. Take your time." : off ? `${NAME} is thinking` : "")}</p>
+    <div class="keys"><div class="left"><button data-do="helpStory" ${off}>Help me</button></div>
+      ${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="tellStory" aria-label="${on ? "Stop listening" : "Speak"}" title="Space" ${off}>${MIC}</button>` : "<span></span>"}
+      <div class="right">${t.typing || !canListen() ? `<form class="type" data-submit="told"><input id="typed" name="typed" aria-label="Type the story, sentence by sentence" placeholder="Type a sentence" autocomplete="off" lang="${current().speech}"><button class="quiet">Add</button></form>` : `<button data-do="typeStory">Type instead</button>`}<button class="${t.said.length ? "primary" : "quiet"}" data-do="storyTold" ${t.said.length ? "" : "disabled"}>I'm finished</button></div></div>`;
+}
+
+const knownCard = (word) => store.lang().cards.some((c) => c.front === word.front);
+
+/** After the telling: what was told, what to put right, and the words to keep. */
+function afterStory() {
+  const t = telling;
+  const { result, error } = t;
+  const good = result && t.enough;
+  const title = error ? "No answer yet" : !result ? "Listening back" : good ? "Well told" : "A good start";
+  return `${nav(`<span>${current().name}</span>`)}${poster(title, stage(result || error ? "idle" : "thinking", error ? "broken" : good ? "proud" : "calm"), `<div class="recap">${toldView()}${wordsView()}</div>
+    <div class="row">${result && !good ? `<button class="quiet" data-do="tellAgain">Tell it again</button>` : ""}<button class="primary" id="next" data-do="keepWords">${keepText()}</button></div>`)}`;
+}
+
+function keepText() {
+  const count = telling.keeping.size;
+  return count ? `Keep ${count} ${count === 1 ? "card" : "cards"} and finish` : "Finish";
+}
+
+function toldView() {
+  const t = telling;
+  if (t.error) return `<div><h2>Your story</h2><p class="problem">${esc(t.error)}</p><button class="link" data-do="weighStory">Try again</button></div>`;
+  if (!t.result) return `<div><h2>Your story</h2><p class="soft">${NAME} is going over what you told.</p></div>`;
+  const { told, went_well: well } = t.result;
+  const missing = told.indexOf(false);
+  const fixes = t.said.filter((x) => x.fix);
+  return `<div><h2>${told.filter(Boolean).length} of ${told.length} parts told</h2><p>${esc(well)}</p>${missing < 0 ? "" : `<p class="soft"><span class="tag">You left out</span>${esc(t.story.lines.filter((l) => l.part === missing).map((l) => l.english).join(" "))}</p>`}</div>
+    <div><h2>Put right</h2>${fixes.length ? `<ul>${fixes.map((x) => `<li><span class="amended" lang="${current().speech}">${amended(x.fix.said, x.fix.better)}</span>${x.fix.pinyin ? `<br><span class="pinyin">${esc(x.fix.pinyin)}</span>` : ""}<br><span class="soft">${esc(x.fix.why)}</span> <button class="link" data-do="hearTold" data-arg="${t.said.indexOf(x)}">Hear it</button></li>`).join("")}</ul>` : `<p class="soft">${t.unchecked ? "Your sentences could not all be checked." : "Nothing. Every sentence was right."}</p>`}</div>`;
+}
+
+const wordsView = () => `<div><h2>New words</h2><p class="soft">Take away the ones you know. The rest return tomorrow in Review.</p>
+  <div class="keepers">${telling.story.words.map((w, i) => `<button data-do="keepWord" data-arg="${i}" aria-pressed="${telling.keeping.has(i)}" ${knownCard(w) ? "disabled" : ""}><b lang="${current().speech}">${esc(w.front)}</b>${w.pinyin ? ` <span class="pinyin">${esc(w.pinyin)}</span>` : ""} <span class="soft">${esc(w.back)}${knownCard(w) ? ", already a card" : ""}</span></button>`).join("")}</div></div>`;
 
 function recapScreen() {
   const r = recap.result;
@@ -717,13 +845,13 @@ const voiceOptions = () => {
 
 let eraseArmed = false;
 
-const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: situationsScreen, lessons: lessonsScreen, quiz: quizScreen, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, shop: shopScreen, settings: settingsScreen };
+const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: situationsScreen, stories: storiesScreen, story: storyScreen, lessons: lessonsScreen, quiz: quizScreen, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, shop: shopScreen, settings: settingsScreen };
 
 function render() {
   app.innerHTML = SCREENS[view]();
   enliven($("#stage"), store.state.motion);
   if (view === "talk") scrollDown();
-  if (view === "situations") showPick($(".picks [aria-pressed=true]"));
+  if (view === "situations" || view === "stories") showPick($(".picks [aria-pressed=true]"));
   if (view === "lessons") showNode();
 }
 
@@ -1123,6 +1251,226 @@ async function finishRecap() {
     Object.assign(mine, { busy: false, error: error instanceof TutorError ? error.message : "Something went wrong." });
   }
   if (view === "recap" && recap === mine) render();
+}
+
+// ---- Stories ---------------------------------------------------------------
+
+function startStory(id) {
+  const story = inLanguage(STORIES.find((x) => x.id === id), store.state.current);
+  telling = {
+    story,
+    step: "listen",
+    at: 0, // the line that is being spoken
+    playing: false,
+    ended: false,
+    slow: false,
+    said: [], // what the learner told, piece by piece: { text, fix }
+    checks: [], // the corrections under way
+    help: null, // Orby's question: { question, english }
+    keeping: new Set(story.words.flatMap((w, i) => (knownCard(w) ? [] : [i]))), // the words that become cards
+    mood: "idle",
+    face: "happy",
+    partial: "",
+    problem: "",
+    abort: new AbortController(),
+    clock: newClock(),
+    startedAt: Date.now(),
+  };
+  go("story");
+  playStory(0);
+}
+
+function refreshStory() {
+  if (view !== "story") return;
+  if (telling.step === "after") return render();
+  const restore = keepTyping("typed");
+  setStage($("#stage"), telling.mood, telling.face);
+  $("#talk").dataset.words = telling.step === "listen" ? "some" : "more";
+  $("#steps").innerHTML = storySteps();
+  $("#lines").innerHTML = storyLines();
+  $("#controls").innerHTML = storyControls();
+  restore();
+  if (telling.step === "tell") scrollDown();
+}
+
+/** Tells the story from a line on. */
+async function playStory(from) {
+  const t = telling;
+  const { current: id, voices, rate } = store.state;
+  const { text, lineAt } = script(t.story, from);
+  Object.assign(t, { at: from, playing: true, ended: false, mood: "thinking", face: "happy" });
+  refreshStory();
+  const speech = voice.startSpeaking(id, {
+    rate: t.slow ? 0.6 : rate,
+    voiceName: voices[id],
+    onPart: (place) => {
+      if (telling !== t || t.speech !== speech) return;
+      touch(t.clock);
+      Object.assign(t, { at: lineAt(place), mood: "talking" });
+      refreshStory();
+    },
+  });
+  t.speech = speech;
+  speech.update(text, true);
+  const how = await speech.result;
+  if (telling !== t || t.speech !== speech) return;
+  Object.assign(t, { playing: false, mood: "idle", ended: how === "done" });
+  if (how === "missing" || how === "failed") {
+    noVoice();
+    if (t.step === "listen") t.step = "read"; // without a voice there is only the text
+  }
+  if (how === "done") {
+    store.lang().stories[t.story.id] = { ...store.lang().stories[t.story.id], heard: Date.now() };
+    store.save();
+  }
+  render();
+}
+
+function quietStory() {
+  const t = telling;
+  t.speech = null;
+  t.going = false;
+  t.asking?.abort();
+  voice.cancelListening();
+  voice.stopSpeaking();
+  Object.assign(t, { playing: false, mood: "idle", partial: "" });
+}
+
+function toStep(step) {
+  quietStory();
+  Object.assign(telling, { step, problem: "", help: null });
+  render(); // the buttons at the top depend on the step
+  if (step !== "tell") return playStory(0);
+  if (!canListen()) $("#typed")?.focus();
+}
+
+/** Takes down one piece of the story after the other, until the learner stops or says nothing more. */
+function listenOn() {
+  const t = telling;
+  const mine = () => telling === t && t.step === "tell";
+  sounds.hush();
+  t.asking?.abort();
+  Object.assign(t, { going: true, partial: "", problem: "" });
+  voice.listen(store.state.current, Math.max(store.state.pause, 2200), {
+    onListening: () => {
+      if (!mine()) return;
+      t.mood = "listening";
+      refreshStory();
+    },
+    onPartial: (text) => {
+      if (!mine() || !text || !$("#live")) return;
+      t.partial = text;
+      $("#live").textContent = text;
+      $("#live").classList.add("words");
+    },
+    onHeard: (text) => {
+      if (!mine()) return;
+      addTold(text);
+      if (t.going) return listenOn();
+      t.mood = "idle";
+      refreshStory();
+    },
+    onError: (message, problem) => {
+      if (!mine()) return;
+      const stuck = t.going && problem === "no-speech";
+      t.going = false;
+      t.mood = "idle";
+      refreshStory();
+      if (stuck) helpStory();
+      else if (problem !== "no-speech") toast(message);
+    },
+  });
+}
+
+/** Keeps a piece of the story, and has it checked while the learner goes on. */
+function addTold(text) {
+  const t = telling;
+  touch(t.clock);
+  const piece = { text, fix: null };
+  t.said.push(piece);
+  t.help = null;
+  t.checks.push(checkTold({ ...request(t.abort.signal), level: t.story.level, story: t.story, said: text }).then((fix) => {
+    piece.fix = fix;
+    if (!fix && units(text, store.state.current).length >= 3) earn("sentence");
+  }, (error) => {
+    if (error.name === "AbortError") return;
+    console.warn("No correction:", error);
+    t.unchecked = true;
+  }));
+}
+
+/** Orby asks what happened next. */
+async function helpStory() {
+  const t = telling;
+  voice.cancelListening();
+  voice.stopSpeaking();
+  t.asking?.abort();
+  const asking = (t.asking = new AbortController());
+  Object.assign(t, { going: false, mood: "thinking", problem: "" });
+  refreshStory();
+  const mine = () => telling === t && t.asking === asking && !asking.signal.aborted;
+  try {
+    const help = await helpTelling({ ...request(asking.signal), level: t.story.level, story: t.story, told: t.said.map((x) => x.text) });
+    if (!mine()) return;
+    Object.assign(t, { help, mood: "talking", face: "curious" });
+    refreshStory();
+    await hear(help.question);
+    if (!mine() || t.mood !== "talking") return;
+    t.mood = "idle";
+    refreshStory();
+  } catch (error) {
+    if (!mine()) return;
+    Object.assign(t, { mood: "idle", face: "broken", problem: wentWrong(error) });
+    refreshStory();
+  }
+}
+
+function finishTelling() {
+  const t = telling;
+  if (!t.said.length) return;
+  quietStory();
+  Object.assign(t, { step: "after", result: null, error: "" });
+  if (!t.kept) {
+    t.kept = true;
+    keep({ at: t.startedAt, minutes: touch(t.clock), title: `Story: ${t.story.english}`, kind: "story" });
+  }
+  render();
+  weighStory();
+}
+
+/** Has the whole telling read again. */
+async function weighStory() {
+  const t = telling;
+  t.error = "";
+  t.result = null;
+  render();
+  try {
+    await Promise.all(t.checks);
+    const result = await weighTold({ ...request(t.abort.signal), level: t.story.level, story: t.story, told: t.said.map((x) => x.text) });
+    if (telling !== t) return;
+    t.result = result;
+    t.enough = result.told.filter(Boolean).length >= ENOUGH;
+    if (t.enough) {
+      const kept = store.lang().stories[t.story.id];
+      if (!kept?.told) earn("story");
+      store.lang().stories[t.story.id] = { ...kept, told: Date.now() };
+      store.save();
+      signal("done");
+    }
+  } catch (error) {
+    if (telling !== t || error.name === "AbortError") return;
+    t.error = wentWrong(error);
+  }
+  if (view === "story") render();
+}
+
+function leaveStory() {
+  if (!telling) return;
+  const t = telling;
+  quietStory();
+  telling = null;
+  t.abort.abort();
+  if (!t.kept) keep({ at: t.startedAt, minutes: touch(t.clock), title: `Story: ${t.story.english}`, kind: "left", finished: false });
 }
 
 // ---- Practice --------------------------------------------------------------
@@ -1713,6 +2061,7 @@ const actions = {
     encounter?.abort.abort();
     leavePractice();
     leaveQuiz();
+    leaveStory();
     dropCard();
     closeReview();
     if (id !== "home") welcome.again = false;
@@ -1729,6 +2078,7 @@ const actions = {
     dropCard();
     closeReview();
     chosen = null;
+    pickedStory = null;
     welcome.level = null;
     store.state.current = id;
     store.save();
@@ -1747,6 +2097,56 @@ const actions = {
     store.lang().people.splice(i, 1);
     store.save();
     render();
+  },
+  story: startStory,
+  storyStep: toStep,
+  storyPlay: () => {
+    if (!telling.playing) return playStory(telling.ended ? 0 : telling.at);
+    quietStory();
+    refreshStory();
+  },
+  storyBack: () => playStory(Math.max(0, telling.at - 1)),
+  storySlow: () => {
+    telling.slow = !telling.slow;
+    playStory(telling.ended ? 0 : telling.at);
+  },
+  storyLine: (i) => playStory(Number(i)),
+  tellStory: () => {
+    if (!voice.isListening()) return listenOn();
+    telling.going = false;
+    voice.finishListening();
+  },
+  helpStory,
+  typeStory: () => {
+    telling.typing = true;
+    refreshStory();
+    $("#typed")?.focus();
+  },
+  storyTold: () => {
+    // What is being said now still belongs to the story.
+    const text = voice.isListening() && telling.partial;
+    if (text) addTold(text);
+    finishTelling();
+  },
+  weighStory,
+  tellAgain: () => {
+    Object.assign(telling, { said: [], checks: [], unchecked: false, face: "happy" });
+    toStep("tell");
+  },
+  hearTold: (i) => hear(telling.said[i].fix.better),
+  keepWord: (i) => {
+    const { keeping } = telling;
+    if (!keeping.delete(Number(i))) keeping.add(Number(i));
+    $(`[data-do="keepWord"][data-arg="${i}"]`).setAttribute("aria-pressed", keeping.has(Number(i)));
+    $("#next").textContent = keepText();
+  },
+  keepWords: () => {
+    const { story, keeping } = telling;
+    store.addWords(store.lang(), story.words.filter((_, i) => keeping.has(i)));
+    store.save();
+    if (keeping.size) toast(`${keeping.size} ${keeping.size === 1 ? "card returns" : "cards return"} tomorrow in Review.`);
+    pickedStory = null;
+    actions.go("stories");
   },
   planned: startPlanned,
   lesson: startLesson,
@@ -2033,6 +2433,16 @@ const actions = {
 };
 
 const submits = {
+  told: (data) => {
+    const text = data.get("typed").trim();
+    if (!text) return;
+    voice.cancelListening();
+    telling.going = false;
+    if (telling.mood === "listening") telling.mood = "idle";
+    $("#typed").value = "";
+    addTold(text);
+    refreshStory();
+  },
   card: (data) => {
     const text = data.get("exercise").trim();
     if (text && review.mood !== "thinking") checkCard(text);
@@ -2118,6 +2528,11 @@ const changes = {
     setStart(v);
     render();
   },
+  storyLevel: (v) => {
+    store.lang().storyLevel = v;
+    pickedStory = null;
+    render();
+  },
   goal: (v) => (store.lang().goal = v.trim()),
 };
 
@@ -2183,10 +2598,10 @@ app.addEventListener("focusin", (event) => {
   setMood("idle");
 });
 
-// The arrow keys go through the situations.
+// The arrow keys go through the situations and the stories.
 addEventListener("keydown", (event) => {
   const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  if (!way || view !== "situations" || event.target.closest("input, textarea, select")) return;
+  if (!way || !["situations", "stories"].includes(view) || event.target.closest("input, textarea, select")) return;
   event.preventDefault();
   stepOffer(way);
 });
@@ -2204,14 +2619,18 @@ addEventListener("keydown", (event) => {
   showNode();
 });
 
-/** The space bar works the microphone, except while typing or on a button. */
+/** The space bar works the microphone, or the voice in a story, except while typing or on a button. */
 addEventListener("keydown", (event) => {
-  if (event.code !== "Space" || event.repeat || !["talk", "practise", "quiz", "review"].includes(view) || !canListen()) return;
+  if (event.code !== "Space" || event.repeat || !["talk", "practise", "quiz", "review", "story"].includes(view)) return;
+  const playing = view === "story" && ["listen", "read"].includes(telling.step); // there it is the button to play and pause
+  if (!canListen() && !playing) return;
   if (event.target.closest("input, textarea, select, button")) return;
   event.preventDefault();
   if (view === "practise") sayExercise();
   else if (view === "quiz") sayQuiz();
   else if (view === "review") sayCard();
+  else if (playing) actions.storyPlay();
+  else if (view === "story") telling.step === "tell" && telling.mood !== "thinking" && actions.tellStory();
   else if (talk.mood !== "thinking") actions.mic();
 });
 

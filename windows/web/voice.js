@@ -27,7 +27,7 @@ export function prepareListening(id, expecting = false) {
 
 /**
  * Records one utterance, which ends `pause` milliseconds after the last word.
- * handlers: onListening, onPartial(text), onHeard(text, recording), onError(message), and
+ * handlers: onListening, onPartial(text), onHeard(text, recording), onError(message, problem), and
  * `expecting` if it answers an exercise.
  */
 export function listen(id, pause, handlers) {
@@ -45,7 +45,7 @@ export function listen(id, pause, handlers) {
       session = null;
       lastListening = `${id}: ${heard ? "understood" : problem}`;
       if (heard) handlers.onHeard(heard, recording);
-      else handlers.onError(ERRORS[problem] ?? `Speech recognition stopped (${problem}). Try again.`);
+      else handlers.onError(ERRORS[problem] ?? `Speech recognition stopped (${problem}). Try again.`, problem);
     },
   });
 }
@@ -220,9 +220,9 @@ export function speak(text, id, options) {
 /**
  * Speaks a text that may still be arriving. Call `update` with all of the text
  * so far. `result` resolves "done", "stopped", "failed" or "missing" (no voice
- * for the language).
+ * for the language). `onPart` receives where in the text each part begins, when it is heard.
  */
-export function startSpeaking(id, { rate, voiceName, onStart = () => {} }) {
+export function startSpeaking(id, { rate, voiceName, onStart = () => {}, onPart = () => {} }) {
   stopSpeaking();
   const mine = turn;
   const { signal } = (making = new AbortController());
@@ -254,6 +254,12 @@ export function startSpeaking(id, { rate, voiceName, onStart = () => {} }) {
     onStart();
   };
 
+  const heard = (i) => () => {
+    if (turn !== mine) return;
+    starts();
+    onPart(parts.slice(0, i).join("").length);
+  };
+
   const run = async () => {
     await loaded;
     const names = choices(id, voiceName);
@@ -264,10 +270,10 @@ export function startSpeaking(id, { rate, voiceName, onStart = () => {} }) {
       if (part === undefined) return "done";
       let count = 1;
       try {
-        if (names[0] === OWN) await playHere(part, id, rate, signal, starts, parts[i + 1]);
+        if (names[0] === OWN) await playHere(part, id, rate, signal, heard(i), parts[i + 1]);
         else {
           count = together(parts, i);
-          await playInWindows(parts.slice(i, i + count).join(""), windowsVoices(id).find((v) => v.name === names[0]), rate, starts);
+          await playInWindows(parts.slice(i, i + count).join(""), windowsVoices(id).find((v) => v.name === names[0]), rate, heard(i));
         }
         i += count;
       } catch (error) {

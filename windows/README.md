@@ -36,7 +36,7 @@ due, a mistake that is due, the next lesson, and talking for the rest of your mi
 anew each day. Anything finished, however short, keeps the days in a row; the minutes are a goal, not a
 condition. A pause of more than two minutes does not count.
 
-Learn holds the lessons and the situations. Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
+Learn holds the lessons, the situations and the stories. Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
 each lesson opens the next. Everything below your level is open from the start. The topics you
 like branch off from the path, once in each level, and you can leave them out. A lesson takes about ten minutes:
 
@@ -58,7 +58,20 @@ reported ones, copies the list and puts them back. Nothing is sent.
 Situations shows one at a time, all open from the start. The arrows on the screen or the keyboard, or the
 names along the bottom, choose another. Start begins it.
 
-Sparks are the app's own money. Nothing in Orbish costs real money. Right answers, finished lessons, situations whose
+Stories holds 60 short stories in each language, one for every topic at each level from A0 to B2, those on
+your topics first. They come with the app and were written ahead, not made up by the language model.
+A story lasts from half a minute to about two and a half, and takes three steps:
+
+1. Listen, with the text hidden.
+2. Read along, with the sentence being spoken marked. Click a sentence to hear the story from there.
+   Chinese shows the pinyin, and the English can be hidden.
+3. Tell it in your own words. Orby keeps listening while you pause, and asks a question if you are stuck or
+   press Help me.
+
+Then you see which of the five parts you told and what to put right. Five words are offered as cards for
+the next day; take away the ones you know. Three parts are enough for the story to count as told.
+
+Sparks are the app's own money. Nothing in Orbish costs real money. Right answers, finished lessons, stories you tell, situations whose
 aim you reach and your daily minutes earn them, and a mistake never costs any. The shop, below the days in a
 row, sells looks for Orby: colours for its light and its face, and things to wear. Choose one to see it on
 Orby before you buy it. The first look is always yours. The light you choose also colours the lesson map, the

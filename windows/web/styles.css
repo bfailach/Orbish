@@ -221,6 +221,32 @@ form.type input{flex:1}
 form.type button{flex:none;min-height:52px;padding:0 22px}
 form.type.heard{max-width:540px}
 
+/* A story: its steps beside the orb, its text below. */
+.steps{list-style:none;margin:0;padding:0;justify-self:start}
+.steps li{padding:0;border:0}
+.steps button{color:var(--soft);display:flex;align-items:center;gap:12px}
+.steps button::before{content:"";width:12px;height:12px;border-radius:50%;border:1.5px solid var(--edge)}
+.steps [aria-current]{color:#fff;font-weight:600}
+.steps [aria-current]::before{background:var(--lit);border-color:var(--lit)}
+.dots{display:flex;gap:10px}
+.dots i{width:34px;height:4px;border-radius:2px;background:var(--line)}
+.dots .past{background:var(--edge)}
+.dots .now{background:var(--lit)}
+.passage{font-size:clamp(22px,2.3vw,32px);line-height:1.4;letter-spacing:-.01em;text-wrap:pretty}
+.passage:lang(zh){letter-spacing:0;line-height:1.6}
+.passage button{display:inline;min-height:0;text-align:inherit;color:var(--soft)}
+.passage [aria-current]{color:#fff;text-decoration:underline;text-decoration-color:var(--lit);text-decoration-thickness:3px;text-underline-offset:7px}
+.gloss{gap:4px;justify-items:center;min-height:56px}
+.told{font-size:21px;line-height:1.5}
+.story .keys .right{align-items:center;gap:20px}
+.story .keys .right>button{white-space:nowrap}
+.keepers{display:grid;gap:8px;margin-top:6px}
+.keepers button{padding:8px 18px;border:1px solid var(--line);border-radius:22px;text-align:left;color:var(--soft)}
+.keepers button:hover:enabled{border-color:#fff}
+.keepers button:focus-visible{border-radius:22px}
+.keepers [aria-pressed=true]{border-color:var(--lit);color:#fff}
+.keepers [aria-pressed=false] b{font-weight:400}
+
 /* One card or one exercise under the orb. */
 .card-page{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1.25fr)}
 .card-page .body{overflow-y:auto;padding:16px 48px 32px;display:grid;gap:20px;justify-items:center;align-content:start;text-align:center}
@@ -376,6 +402,7 @@ label.check{display:flex;align-items:center;gap:12px;min-height:44px}
   .talk{grid-template-rows:auto minmax(0,1fr) minmax(0,1.4fr) auto}
   .scene{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:4px;justify-items:center}
   .aim,.hint{max-width:none;justify-self:center;text-align:center;font-size:15px}
+  .steps{display:flex;justify-content:center;gap:20px;justify-self:center}
   .scene .stage{width:100%}
   .columns{grid-template-columns:minmax(0,1fr)}
   .figures{grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px}
