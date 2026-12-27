@@ -1,6 +1,6 @@
 import { LANGUAGES, LEVELS, NAME, SCENES } from "./languages.js";
 import { COURSE, MOST_TOPICS, TOPICS, topicText } from "./course.js";
-import { advance, allLessons, answered, earlierPhrases, findLesson, gradeTest, lessonState, newRun, newTest, nextLesson, opener, question, shown, startLevel, step, usable } from "./lessons.js";
+import { advance, allLessons, answered, drop, earlierPhrases, findLesson, gradeTest, lessonState, misheard, newRun, newTest, nextLesson, opener, question, shown, startLevel, step, usable } from "./lessons.js";
 import { makePlan, newClock, planText, tick, touch } from "./plan.js";
 import { treeView } from "./tree.js";
 import * as store from "./store.js";
@@ -8,6 +8,7 @@ import { MODELS, OPENING, TutorError, check, downloadHearing, downloadModel, dow
 import { amend, caught, compare, units } from "./compare.js";
 import { addExercises, isOver, isPassed, newDrill, nextExercise, setVerdict } from "./drill.js";
 import { whoReturns } from "./encounters.js";
+import { matchAnswer } from "./microphone.js";
 import * as voice from "./voice.js";
 import { enliven, nudge, setLight } from "./glass.js";
 import * as sounds from "./sounds.js";
@@ -88,9 +89,13 @@ function signal(kind) {
   return store.state.sounds ? sounds.play(kind).catch((error) => console.warn("No sound:", error)) : undefined;
 }
 
+// Where the answer is known beforehand, so that the recognizer can be asked about it.
+const EXERCISES = ["quiz", "practise", "review"];
+
 function go(next) {
   view = next;
   render();
+  if (EXERCISES.includes(next) || next === "talk") voice.prepareListening(store.state.current, next !== "talk");
 }
 
 // ---- Screens ---------------------------------------------------------------
@@ -348,17 +353,20 @@ function learning() {
     return `<p class="tag">New phrase ${run.at + 1} of ${count}. Listen, then say it.</p>
       <div class="stack"><p class="ask" lang="${speech}">${quiz.units ? marked(quiz.units, store.state.current === "zh") : esc(phrase.answer)}</p>${phrase.pinyin ? `<p class="pinyin">${esc(phrase.pinyin)}</p>` : ""}<p class="soft">${esc(phrase.english)}</p></div>
       <p class="live" id="live">${esc(on ? quiz.partial || "Listening" : quiz.units ? (quiz.units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : "")}</p>
-      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayQuiz" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space">${MIC}</button>` : ""}<button class="primary" id="next" data-do="quizOn">Next</button></div>`;
+      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayQuiz" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space">${MIC}</button>` : ""}<button class="primary" id="next" data-do="quizOn">Next</button></div><div class="links">${REPORT}</div>`;
   }
   const left = run.queue.length - run.at;
   return `<p class="soft">From memory, ${left} to go</p>
     <div class="stack"><p class="tag">Say in ${name}</p><h1 class="ask">${esc(phrase.english)}</h1></div>
     ${run.verdict ? `<div class="fix">${run.verdict.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${run.verdict.right || !quiz.said ? esc(run.verdict.better) : amended(quiz.said, run.verdict.better)}</p>
         ${run.verdict.pinyin ? `<p class="pinyin">${esc(run.verdict.pinyin)}</p>` : ""}${run.verdict.why ? `<p>${esc(run.verdict.why)}</p>` : ""}${run.verdict.right ? "" : `<p class="soft">It comes back at the end.</p>`}</div>
-      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}<button class="primary" id="next" data-do="quizOn">Next</button></div>`
+      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}<button class="primary" id="next" data-do="quizOn">Next</button></div>
+      <div class="links">${!run.verdict.right && quiz.said && quiz.recording ? `<button data-do="misheardQuiz">I said it right, ${NAME} misheard</button>` : ""}${REPORT}</div>`
       : `${run.hint ? `<div class="fix"><p class="better" lang="${speech}">${blur(run.hint.said, run.hint.better)}</p><p class="soft">${tryAgain(run.hint)}</p></div>` : ""}
       ${answering(quiz, "sayQuiz", "quiz")}<button class="link" data-do="pass" ${mood === "thinking" ? "disabled" : ""}>Show me</button>`}`;
 }
+
+const REPORT = `<button class="soft" data-do="reportPhrase">Report this phrase</button>`;
 
 /** Points to the mistake without giving the answer away. */
 const tryAgain = ({ said, better }) => {
@@ -582,7 +590,7 @@ function practising() {
 function answering(d, say, submit) {
   const on = d.mood === "listening";
   const busy = d.mood === "thinking";
-  return `${d.problem ? `<p class="problem">${esc(d.problem)}</p>` : ""}
+  return `${d.problem ? `<p class="problem">${esc(d.problem)}</p>` : ""}${d.unsure && !on && !busy ? `<p>${UNSURE}</p>` : ""}
     <p class="live" id="live">${esc(on ? d.partial || "Listening" : busy ? "Checking" : "")}</p>
     <div class="row">${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="${say}" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${busy ? "disabled" : ""}>${MIC}</button>` : ""}
       <form class="type" data-submit="${submit}"><input id="exercise" name="exercise" aria-label="Type your answer" placeholder="Or type it" autocomplete="off" lang="${current().speech}" value="${esc(d.said ?? "")}" ${busy ? "disabled" : ""}><button class="quiet" ${busy ? "disabled" : ""}>Check</button></form></div>`;
@@ -642,12 +650,12 @@ function cardControls() {
   const { verdict: v, mood, said, partial, problem, units } = review;
   const on = mood === "listening";
   const mic = canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayCard" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${mood === "thinking" ? "disabled" : ""}>${MIC}</button>` : "";
-  if (!v) return `${canListen() ? `${problem ? `<p class="problem">${esc(problem)}</p>` : ""}<p class="live" id="live">${esc(on ? partial || "Listening" : mood === "thinking" ? "Checking" : "Say it aloud, and the card turns over")}</p><div class="row">${mic}</div>` : answering(review, "sayCard", "card")}
+  if (!v) return `${canListen() ? `${problem ? `<p class="problem">${esc(problem)}</p>` : ""}<p class="live" id="live">${esc(on ? partial || "Listening" : mood === "thinking" ? "Checking" : review.unsure ? UNSURE : "Say it aloud, and the card turns over")}</p><div class="row">${mic}</div>` : answering(review, "sayCard", "card")}
     <button class="link soft" data-do="giveUpCard" ${mood === "thinking" ? "disabled" : ""}>I don't know</button>`;
   const heard = units ? (units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : v.right ? "" : "Now say it once yourself";
   return `<p class="live" id="live">${esc(on ? partial || "Listening" : heard)}</p>
     <div class="row"><button class="quiet" data-do="hearCard">Hear it</button>${hearAnswer(review)}${mic}<button class="primary" id="next" data-do="nextCard">Next</button></div>
-    ${!v.right && said ? `<button class="link soft" data-do="misheard">I said it right, ${NAME} misheard</button>` : ""}`;
+    <div class="links">${!v.right && said ? `<button class="soft" data-do="misheard">I said it right, ${NAME} misheard</button>` : ""}${REPORT}</div>`;
 }
 
 function progressScreen() {
@@ -682,10 +690,19 @@ function settingsScreen() {
     </div><div class="stack">
     <div class="stack"><h2>Performance</h2><p id="engine">${performanceText()}</p>${pace ? `<p class="soft">${paceText()}</p>` : ""}
       <button class="quiet" data-do="report">Copy a performance report</button></div>
-    <div class="stack"><h2>Your data</h2><p class="small soft">Everything stays on this PC: the language model, your conversations, your voice and your learning data. The internet is only used for downloads.</p>
+    ${reportedView()}<div class="stack"><h2>Your data</h2><p class="small soft">Everything stays on this PC: the language model, your conversations, your voice and your learning data. The internet is only used for downloads.</p>
       <button class="quiet" data-do="backup">Copy a backup</button>
       <form class="stack" data-submit="restore"><label>Restore from a backup<textarea id="backup" name="backup" rows="3" placeholder="Paste the backup text"></textarea></label><button class="quiet">Replace my data with this backup</button></form>
       <button class="danger" data-do="erase">${eraseArmed ? "Press again to erase everything" : "Erase all learning data"}</button></div></div></div></div></div>`;
+}
+
+/** The phrases that seemed wrong. They rest until they are put back. */
+function reportedView() {
+  const all = Object.entries(store.state.languages).flatMap(([id, l]) => l.reported.map((x) => ({ ...x, speech: LANGUAGES[id].speech })));
+  if (!all.length) return "";
+  return `<div class="stack"><h2>Reported phrases</h2><p class="small soft">They rest until you put them back. Nothing is sent: copy the list to pass it on.</p>
+    <ul>${all.map((x) => `<li class="row"><span class="grow"><b lang="${x.speech}">${esc(x.front)}</b><br><span class="soft">${esc(x.back)}</span></span><button class="quiet" data-do="putBack" data-arg="${esc(x.front)}">Put back</button></li>`).join("")}</ul>
+    <button class="quiet" data-do="copyReported">Copy the list</button></div>`;
 }
 
 const voiceOptions = () => {
@@ -1158,7 +1175,7 @@ async function moreExercises() {
 /** Records one answer for an exercise `d`, as long as it is `mine()`, and passes it to `use`. */
 function listenInto(d, mine, refresh, use) {
   sounds.hush();
-  Object.assign(d, { partial: "", problem: "", said: "", recording: null });
+  Object.assign(d, { partial: "", problem: "", said: "", recording: null, unsure: false });
   voice.listen(store.state.current, store.state.pause, {
     onListening: () => {
       if (!mine()) return;
@@ -1170,6 +1187,7 @@ function listenInto(d, mine, refresh, use) {
       d.partial = text;
       if (text && $("#live")) $("#live").textContent = text;
     },
+    expecting: true,
     onHeard: (text, recording) => {
       if (!mine()) return;
       d.recording = recording;
@@ -1182,6 +1200,30 @@ function listenInto(d, mine, refresh, use) {
       toast(message);
     },
   });
+}
+
+/** Lets `judge` ask the recognizer whether a spoken answer can be the expected one. */
+const askAbout = ({ recording, abort }) =>
+  recording && ((expected) => matchAnswer(store.state.current, recording, expected, abort.signal).catch((error) => {
+    if (error.name === "AbortError") throw error;
+    console.warn(error);
+    return "no";
+  }));
+
+/** Asks for an unclear answer again, once for each exercise. Returns false if it must be judged now. */
+function askAgain(d, { unsure }) {
+  if (!unsure || d.askedAgain) return false;
+  Object.assign(d, { askedAgain: true, mood: "idle", face: "curious", said: "", problem: "" });
+  d.unsure = true;
+  return true;
+}
+const UNSURE = "I am not sure what I heard. Say it once more. This does not count as a mistake.";
+
+/** Marks the words of a phrase that were understood. A word on its own gets a second look. */
+async function understood(d, wanted, text) {
+  const units = compare(wanted, text, store.state.current);
+  if (units.every((u) => u.heard) || (await askAbout(d)?.(wanted)) !== "yes") return units;
+  return units.map((u) => ({ ...u, heard: true }));
 }
 
 function sayExercise() {
@@ -1197,8 +1239,9 @@ async function checkExercise(said) {
   Object.assign(d, { said, problem: "", mood: "thinking", face: "calm" });
   refreshPractice();
   try {
-    const result = await judge({ ...request(d.abort.signal), exercise: d.items[d.at], said });
+    const result = await judge({ ...request(d.abort.signal), exercise: d.items[d.at], said, match: askAbout(d) });
     if (drill !== d) return;
+    if (askAgain(d, result)) return refreshPractice();
     setVerdict(d, result);
     Object.assign(d, { mood: "idle", face: result.right ? "happy" : "wink" });
     refreshPractice();
@@ -1217,7 +1260,7 @@ function goOn() {
   voice.stopSpeaking();
   sounds.hush();
   nextExercise(d);
-  Object.assign(d, { said: "", face: "calm", recording: null });
+  Object.assign(d, { said: "", face: "calm", recording: null, unsure: false, askedAgain: false });
   if (isOver(d)) {
     const p = store.lang();
     const { current: id } = store.state;
@@ -1279,7 +1322,7 @@ async function startLesson(id) {
   if (written) q.mood = "thinking";
   go("quiz");
   try {
-    q.phrases = await phrasesOf(lesson, q.abort.signal);
+    q.phrases = (await phrasesOf(lesson, q.abort.signal)).filter((x) => !store.isReported(store.lang(), x.answer));
     if (quiz !== q) return;
     q.run = newRun(q.phrases, earlierPhrases(store.lang(), store.state.current, id));
     q.clock = newClock();
@@ -1326,10 +1369,12 @@ function sayQuiz() {
   if (q.mood !== "idle" || q.run?.verdict || (q.kind === "test" ? q.test.result : !now)) return;
   q.units = null;
   q.typed = false;
-  listenInto(q, () => quiz === q, refreshQuiz, (text) => {
+  listenInto(q, () => quiz === q, refreshQuiz, async (text) => {
     if (now?.kind !== "learn") return checkQuiz(text);
     touch(q.clock);
-    q.units = compare(now.phrase.answer, text, store.state.current);
+    const units = await understood(q, now.phrase.answer, text).catch(() => null);
+    if (!units || quiz !== q || step(q.run) !== now) return;
+    q.units = units;
     const all = q.units.every((u) => u.heard);
     Object.assign(q, { mood: "idle", face: all ? "happy" : "wink" });
     refreshQuiz();
@@ -1345,10 +1390,13 @@ async function checkQuiz(said) {
   refreshQuiz();
   try {
     const phrase = test ? question(test) : step(run).phrase;
-    const result = await judge({ ...request(q.abort.signal), exercise: phrase, said });
+    const result = await judge({ ...request(q.abort.signal), exercise: phrase, said, match: askAbout(q) });
     if (quiz !== q) return;
+    if (askAgain(q, result)) return refreshQuiz();
+    if (test) q.askedAgain = false;
     if (test) return graded(result.right);
-    const how = answered(run, { ...result, said });
+    // Not sure for the second time: the answer is shown, and the learner says whether it was right.
+    const how = result.unsure ? shown(run) : answered(run, { ...result, said });
     if (how === "right") earn(run.tries ? "retry" : "right");
     if (how === "try") q.said = "";
     Object.assign(q, { mood: "idle", face: how === "right" ? "happy" : how === "try" ? "curious" : "wink" });
@@ -1409,7 +1457,13 @@ function quizOn() {
   sounds.hush();
   touch(q.clock);
   advance(q.run);
-  Object.assign(q, { mood: "idle", face: "calm", said: "", problem: "", units: null, recording: null });
+  showStep();
+}
+
+/** Begins the step of the lesson that is next now, or ends the phrases. */
+function showStep() {
+  const q = quiz;
+  Object.assign(q, { mood: "idle", face: "calm", said: "", problem: "", units: null, recording: null, unsure: false, askedAgain: false });
   if ($("#exercise")) $("#exercise").value = "";
   const now = step(q.run);
   if (!now) {
@@ -1433,7 +1487,7 @@ async function useLesson(id) {
   leaveQuiz();
   const lesson = findLesson(id, store.state.topics);
   chosen = id;
-  const phrases = (await phrasesOf(lesson)).map((x) => x.answer);
+  const phrases = (await phrasesOf(lesson)).map((x) => x.answer).filter((answer) => !store.isReported(store.lang(), answer));
   startTalk({ id: "lesson", lesson: id, title: lesson.title, goal: lesson.goal, role: lesson.role, level: lesson.level, phrases });
 }
 
@@ -1485,8 +1539,10 @@ function sayCard() {
   if (!r.verdict) return listenInto(r, () => review === r, refreshReview, checkCard);
   const { said } = r;
   r.units = null;
-  listenInto(r, () => review === r, refreshReview, (text) => {
-    r.units = compare(r.card.front, text, store.state.current);
+  listenInto(r, () => review === r, refreshReview, async (text) => {
+    const units = await understood(r, r.card.front, text).catch(() => null);
+    if (!units || review !== r) return;
+    r.units = units;
     const all = r.units.every((u) => u.heard);
     Object.assign(r, { mood: "idle", face: all ? "happy" : "wink" });
     refreshReview();
@@ -1501,8 +1557,10 @@ async function checkCard(said) {
   refreshReview();
   try {
     const { front, back: english, pinyin } = r.card;
-    const verdict = await judge({ ...request(r.abort.signal), exercise: { english, answer: front, pinyin }, said });
-    if (review === r) turnCard(verdict);
+    const verdict = await judge({ ...request(r.abort.signal), exercise: { english, answer: front, pinyin }, said, match: askAbout(r) });
+    if (review !== r) return;
+    if (askAgain(r, verdict)) return refreshReview();
+    turnCard(verdict);
   } catch (error) {
     if (review !== r || error.name === "AbortError") return;
     Object.assign(r, { mood: "idle", face: "broken", problem: wentWrong(error) });
@@ -1876,6 +1934,43 @@ const actions = {
     grade(true);
     refreshReview();
     $("#next").focus();
+  },
+  misheardQuiz: () => {
+    const q = quiz;
+    voice.stopSpeaking();
+    misheard(q.run);
+    earn("right");
+    Object.assign(q, { said: "", face: "happy" });
+    refreshQuiz();
+    $("#next").focus();
+  },
+  /** Sets the phrase on the screen aside, and goes on with the next. */
+  reportPhrase: () => {
+    const p = store.lang();
+    voice.cancelListening();
+    voice.stopSpeaking();
+    toast("Reported and set aside. Settings has the list, and can put it back.");
+    if (view === "review") {
+      Object.assign(review.card, review.before); // its answer says nothing about the learner
+      store.report(p, review.card);
+      store.save();
+      return actions.nextCard();
+    }
+    const { phrase } = step(quiz.run);
+    store.report(p, { front: phrase.answer, back: phrase.english, pinyin: phrase.pinyin });
+    store.save();
+    drop(quiz.run, phrase);
+    quiz.phrases = quiz.phrases.filter((x) => x !== phrase);
+    showStep();
+  },
+  putBack: (front) => {
+    for (const p of Object.values(store.state.languages)) store.putBack(p, front);
+    store.save();
+    render();
+  },
+  copyReported: async () => {
+    await navigator.clipboard.writeText(store.reportText());
+    toast("The reported phrases are copied.");
   },
   nextCard: () => {
     dropCard();

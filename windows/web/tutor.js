@@ -320,14 +320,24 @@ const sameFrenchWord = (a, b) => !/\s/.test(b.trim()) && sameWords(spokenEnding(
 
 /**
  * Judges an answer to an exercise: { right, better, pinyin, why }. An answer in the
- * expected words, or the old mistake said again, needs no model.
+ * expected words, or the old mistake said again, needs no model. `match`, for a spoken
+ * answer, tells whether it can be the expected one after all. If it can, but not
+ * surely, a wrong answer is marked as `unsure`.
  */
-export async function judge({ id, exercise, said, ...options }) {
+export async function judge({ id, exercise, said, match, ...options }) {
   const { english, answer, pinyin, mistake } = exercise;
   if (sameWords(said, answer, id)) return { right: true, better: answer, pinyin, why: "" };
   if (english === undefined && sameWords(said, mistake.said, id)) return { right: false, better: answer, pinyin, why: mistake.pattern };
   if (id === "zh" && (await soundsAlike(said, answer))) return { right: true, better: answer, pinyin, why: "" };
   if (id === "fr" && sameFrenchWord(said, answer)) return { right: true, better: answer, pinyin, why: "" };
+  const fit = await match?.(answer);
+  if (fit === "yes") return { right: true, better: answer, pinyin, why: "" };
+  const verdict = await judgeByModel({ id, exercise, said, ...options });
+  return { ...verdict, unsure: !verdict.right && fit === "maybe" };
+}
+
+async function judgeByModel({ id, exercise, said, ...options }) {
+  const { english, answer, pinyin, mistake } = exercise;
   const task = english === undefined ? `to correct their own sentence "${mistake.said}"` : `to say in ${languageName(id)}: "${english}"`;
   const value = await ask({
     ...options,

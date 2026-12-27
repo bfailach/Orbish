@@ -21,13 +21,14 @@ export const canListen = (id) => here[id] === "ready";
 export let lastListening = "";
 
 /** Loads the recognizer ahead of the first answer, if it has been downloaded. */
-export function prepareListening(id) {
-  if (canListen(id)) writeDown(id, new Blob()).catch((error) => console.warn(error));
+export function prepareListening(id, expecting = false) {
+  if (canListen(id)) writeDown(id, new Blob(), undefined, expecting).catch((error) => console.warn(error));
 }
 
 /**
  * Records one utterance, which ends `pause` milliseconds after the last word.
- * handlers: onListening, onPartial(text), onHeard(text, recording), onError(message).
+ * handlers: onListening, onPartial(text), onHeard(text, recording), onError(message), and
+ * `expecting` if it answers an exercise.
  */
 export function listen(id, pause, handlers) {
   stopSpeaking();
@@ -36,6 +37,7 @@ export function listen(id, pause, handlers) {
   const ifMine = (act) => (value) => session === mine && act(value);
   session = mine;
   takeAnswer(id, pause, mine, {
+    expecting: handlers.expecting,
     onListening: ifMine(handlers.onListening),
     onPartial: ifMine(handlers.onPartial),
     onEnd: (heard, problem, recording) => {
@@ -50,12 +52,12 @@ export function listen(id, pause, handlers) {
 
 const MICROPHONE = { NotAllowedError: "not-allowed", NotFoundError: "audio-capture", NotReadableError: "in-use" };
 
-function takeAnswer(id, pause, mine, { onListening, onPartial, onEnd }) {
+function takeAnswer(id, pause, mine, { expecting, onListening, onPartial, onEnd }) {
   const cancel = new AbortController();
   const finish = new AbortController();
   mine.stop = () => finish.abort();
   mine.abort = () => cancel.abort();
-  takeDown(id, pause, { cancel: cancel.signal, finish: finish.signal, onListening, onPartial }).then(
+  takeDown(id, pause, { expecting, cancel: cancel.signal, finish: finish.signal, onListening, onPartial }).then(
     ({ text, recording }) => onEnd(text, "no-speech", recording),
     (error) => {
       if (!cancel.signal.aborted) console.warn(error);
