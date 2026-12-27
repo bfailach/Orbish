@@ -221,7 +221,8 @@ form.type.heard{max-width:540px}
 .ask:lang(zh){letter-spacing:0}
 /* A card lies on the rest of its pile and turns over once it was answered. */
 .card-page.review{grid-template-rows:minmax(0,.55fr) minmax(0,1.45fr)}
-.deck{position:relative;width:min(600px,100%);height:min(330px,40vh);margin-top:20px;perspective:1500px;animation:deal .35s ease-out}
+.review .body{gap:14px;padding-bottom:12px}
+.deck{position:relative;width:min(600px,100%);height:min(330px,34vh);margin-top:20px;perspective:1500px;animation:deal .35s ease-out}
 .deck::before,.deck::after{content:"";position:absolute;inset:0;border-radius:28px;border:1px solid #4b4e5a;background:#1c1d23}
 .deck::before{transform:translateY(-20px) scale(.92)}
 .deck::after{transform:translateY(-10px) scale(.96)}

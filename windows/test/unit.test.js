@@ -78,7 +78,7 @@ test("a long conversation keeps its newest lines and starts with the learner", (
 });
 
 test("cards come back later when known and at once when not", () => {
-  const l = { cards: [] };
+  const l = { cards: [], reported: [] };
   const now = new Date(2026, 11, 25, 22).getTime();
   store.addCards(l, [{ front: "ciao" }, { front: "ciao" }, { front: "" }], now);
   assert.equal(l.cards.length, 1);
@@ -240,6 +240,21 @@ test("a French ending that sounds the same is not a mistake in a word on its own
   const said = await judge({ id: "fr", exercise: { english: "to book", answer: "réserver" }, said: "Réservé." });
   assert.equal(said.right, true);
   assert.equal(said.better, "réserver");
+});
+
+test("an answer that was misheard is right, or asked for again, and the recognizer is not asked in vain", async () => {
+  const exercise = { english: "tea", answer: "Tè" };
+  const model = async () => new Response(JSON.stringify({ message: { content: JSON.stringify({ better: "T", why: "", fits: false }) }, done: true, done_reason: "stop" }) + "\n");
+  const judged = async (said, match) => {
+    global.fetch = model;
+    const { right, unsure } = await judge({ id: "it", model: "m", exercise, said, match });
+    return [right, unsure];
+  };
+  assert.deepEqual(await judged("T.", async () => "yes"), [true, undefined]);
+  assert.deepEqual(await judged("T.", async () => "maybe"), [false, true]);
+  assert.deepEqual(await judged("T.", async () => "no"), [false, false]);
+  assert.deepEqual(await judged("T.", undefined), [false, false]); // typed
+  assert.deepEqual(await judged("te", () => assert.fail()), [true, undefined]);
 });
 
 test("a translation that says more or less than the tutor is noticed", () => {

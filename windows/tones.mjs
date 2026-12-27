@@ -131,6 +131,18 @@ export const reading = (text) => syllables(text).map((s) => s.base + s.tone).joi
 
 const plain = (spoken) => spoken.normalize("NFD").replace(/[\u0300\u0301\u0304\u030c]/g, "").normalize("NFC");
 
+/**
+ * Whether what was written down may be a short Chinese word misheard: the same syllables in other tones or
+ * nearly the same ones, or the word with a syllable too many at an end, which happens to short words.
+ */
+export function mayBe(heard, wanted) {
+  const [a, b] = [heard, wanted].map(syllables);
+  if (!b.length || b.length > SHORT) return false;
+  if (a.length === b.length) return b.every((s, i) => unlike(a[i], s) < 1);
+  return [0, 1].some((at) => a.length - at - b.length <= 1 && b.every((s, i) => a[at + i]?.base === s.base));
+}
+const SHORT = 2;
+
 const START = /^([zcs]h|[bpmfdtnlgkhjqxrzcsyw])?/;
 const unlike = (a, b) => {
   if (a.text === b.text || a.base === b.base) return 0;

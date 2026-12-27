@@ -48,8 +48,12 @@ like branch off from the path, once in each level, and you can leave them out. A
 
 The phrases become cards that return the next day. In Review a card shows the English, and you say it
 aloud. The card then turns over, shows whether you were right and what was heard. After a mistake,
-or if you did not know it, the card comes back in the same review. If you were right and Orby misheard,
-say so below the card.
+or if you did not know it, the card comes back in the same review. A word on its own is easily misheard, so
+Orby listens a second time for the word it expects. If it is still not sure, it asks you once to say it
+again, which does not count as a mistake. If you were right and Orby misheard, say so below the answer.
+
+Report this phrase, in lessons and in Review, sets a phrase aside that seems wrong. Settings lists the
+reported ones, copies the list and puts them back. Nothing is sent.
 
 Situations shows one at a time, all open from the start. The arrows on the screen or the keyboard, or the
 names along the bottom, choose another. Start begins it.
@@ -136,12 +140,20 @@ None of these studies tested Orbish itself, and the number of lessons and minute
 
 - The level test looks at up to fifteen short sentences that you say. It does not measure listening, reading or
   a longer conversation.
-- The phrases of the forty lessons on the path were written with care but not checked by native speakers. Those of the topics are
-  written by the language model on your PC.
+- The phrases of the forty lessons on the path were not checked by native speakers. All 600 were compared with
+  12 million sentences from subtitles, talks, chats and [Tatoeba](https://tatoeba.org), most of them by native speakers:
+  159 have three words in a row that never occur there. Those were read again, and five phrases were corrected. The
+  phrases of the topics are written by the language model on your PC.
 - A model of this size misses some mistakes and sometimes explains one badly. Treat a
   correction as good advice, not as a rule book.
-- Very short words, above all of one syllable, are sometimes misheard: of 38 short words and phrases spoken by the
-  tutors' voices, 28 were recognized. One of the misses, a French ending that sounds the same, is now accepted.
+- Single words are sometimes misheard. In a test with four synthetic voices, the second look for the expected word raised
+  the Italian ones that were accepted from 68 to 76 of 92, and the French ones from 36 to 49 of 84. Of the rest, most are
+  asked for again. Of 163 wrong words that were not already misheard as the expected one, it accepted 3. The limits were
+  chosen on the same recordings, so expect somewhat less. In 679 words cut out of sentences by native speakers, which are
+  far harder to hear, it accepted 4% of the wrong words that looked most alike.
+- The second look is for single words only. In phrases it hid wrong endings and articles, so they are judged by what was heard.
+- Short Chinese words are only ever asked for again, never accepted on a second look. The recognizer often adds a
+  syllable to them, at least with the synthetic voice.
 - Say it again shows which words were recognized. It is not a pronunciation score, and a
   Mandarin tone error can go unnoticed when context gives the word away.
 - Orbish draws your tones but does not say whether they are right. A judge was tried: a small

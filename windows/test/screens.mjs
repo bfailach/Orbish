@@ -135,6 +135,12 @@ await context.grantPermissions(["microphone"]);
 let saying = ""; // what the recognizer hears from now on
 let silence = 0;
 await context.route("**/hear?*", (route) => route.fulfill({ json: route.request().postDataBuffer()?.length ? { text: saying, silence } : { text: "", silence: 0 } }));
+let match = "no"; // whether what was said can be the expected word
+const matched = []; // the words that were asked about
+await context.route("**/matches?*", (route) => {
+  matched.push(new URL(route.request().url()).searchParams.get("expected"));
+  return route.fulfill({ body: match, contentType: "text/plain" });
+});
 const page = await context.newPage();
 page.on("pageerror", (e) => problems.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/500|speaking failed|listening failed|reading the tones failed/.test(m.text()) && problems.push(m.text()));
@@ -296,13 +302,34 @@ await page.waitForSelector(".side.front >> text=noodles");
 assert.doesNotMatch(await page.textContent(".deck"), /面条/); // the answer is not there yet
 assert.equal(await page.locator(".review input").count(), 0); // and cannot be typed
 await shot("8-review");
-// A wrong answer turns the card, which stays in the pile.
 silence = 2000;
 saying = "你好";
+// An answer that may have been misheard is asked for again, once, and the card stays as it is.
+match = "maybe";
+await page.keyboard.press("Space");
+await page.waitForSelector("text=I am not sure what I heard.");
+assert.deepEqual(matched, ["面条"]);
+assert.equal(await page.locator(".card.turned").count(), 0);
+await shot("8-review-unsure");
+// A wrong answer turns the card, which stays in the pile.
 await page.keyboard.press("Space");
 await page.waitForSelector(".card.turned >> text=Not yet");
 await page.waitForTimeout(700);
 await shot("8-review-wrong");
+match = "no";
+// A phrase that seems wrong rests, until it is put back in the settings.
+await tap("reportPhrase");
+await page.waitForSelector("text=Nothing due");
+await page.click('.tabs [data-arg="settings"]');
+await page.waitForSelector("text=Reported phrases");
+await shot("8-reported");
+await tap("putBack");
+assert.equal(await page.locator("text=Reported phrases").count(), 0);
+await page.click('.tabs [data-arg="review"]');
+saying = "你好";
+await page.keyboard.press("Space");
+await page.waitForSelector("text=I am not sure", { timeout: 500 }).then(() => assert.fail(), () => {});
+await page.waitForSelector(".card.turned >> text=Not yet");
 saying = "面条"; // repeating it does not count
 await page.keyboard.press("Space");
 await page.waitForSelector("text=Every word was understood.");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FRAMES, RATE, align, follow, pitch, reading, syllables } from "../tones.mjs";
+import { align, follow, FRAMES, mayBe, pitch, RATE, reading, syllables } from "../tones.mjs";
 import { path, tonesView } from "../web/tones.js";
 
 /** A voice-like sound, rich in overtones, whose pitch follows `hz(second)`. */
@@ -60,4 +60,14 @@ test("characters that sound the same have the same reading", () => {
   assert.equal(reading("面条"), reading("面迢"));
   assert.notEqual(reading("买"), reading("卖"));
   assert.equal(reading("ciao"), "");
+});
+
+test("a short word may have been misheard, a longer one or another word was not", () => {
+  assert.ok(mayBe("买", "卖")); // another tone
+  assert.ok(mayBe("你好", "好")); // a syllable too many
+  assert.ok(mayBe("红米饭额", "米饭"));
+  assert.ok(!mayBe("我不吃米饭", "米饭"));
+  assert.ok(!mayBe("狗", "水"));
+  assert.ok(!mayBe("", "水"));
+  assert.ok(!mayBe("我听不懂", "我听不懂。"));
 });

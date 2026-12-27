@@ -1,6 +1,7 @@
 // All learning data, kept in one JSON file on this PC.
 
 import { sameWords } from "./compare.js";
+import { CORRECTED } from "./course.js";
 import { LANGUAGES } from "./languages.js";
 
 const DAY = 86_400_000;
@@ -21,6 +22,7 @@ const emptyLanguage = () => ({
   people: [], // met in encounters: { name, role, met: [{ at, title, memory }] }
   focus: "",
   cards: [],
+  reported: [], // phrases that seem wrong, and rest until they are put back: { front, back, pinyin, at }
   sessions: [],
   pending: null, // a finished conversation whose recap has not been written yet
 });
@@ -50,7 +52,9 @@ function merge(saved) {
   const base = empty();
   const state = { ...base, ...saved, languages: base.languages };
   for (const id of Object.keys(LANGUAGES)) {
-    state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] };
+    const mine = (state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] });
+    // Cards made from a phrase of the course that was wrong take over the right one.
+    mine.cards = mine.cards.map((c) => (Object.hasOwn(CORRECTED, c.front) ? { ...c, ...CORRECTED[c.front] } : c));
   }
   return state;
 }
@@ -124,8 +128,20 @@ export function addPhrases(target, phrases, now = Date.now()) {
   for (const card of target.cards.slice(before)) gradeCard(card, true, now);
 }
 
+export const isReported = (target, front) => target.reported.some((x) => x.front === front);
+
+export function report(target, { front, back, pinyin }, now = Date.now()) {
+  if (!isReported(target, front)) target.reported.push({ front, back, ...(pinyin && { pinyin }), at: now });
+}
+
+export const putBack = (target, front) => (target.reported = target.reported.filter((x) => x.front !== front));
+
+/** Every reported phrase as text, one a line, to be passed on. */
+export const reportText = () =>
+  Object.entries(state.languages).flatMap(([id, l]) => l.reported.map((x) => [LANGUAGES[id].name, x.back, x.front, x.pinyin, localDay(x.at)].filter(Boolean).join(" | "))).join("\n");
+
 export const dueCards = (target, now = Date.now()) =>
-  target.cards.filter((c) => c.due <= now).sort((a, b) => a.due - b.due);
+  target.cards.filter((c) => c.due <= now && !isReported(target, c.front)).sort((a, b) => a.due - b.due);
 
 export function gradeCard(card, knew, now = Date.now()) {
   card.streak = knew ? Math.min(card.streak + 1, INTERVALS.length - 1) : 0;
