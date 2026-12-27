@@ -153,6 +153,9 @@ const engineFor = (language) =>
 
 let turn = Promise.resolve();
 
+/** The Mandarin voice reads Chinese characters best, so the character's name gets some. */
+const readable = (language, text) => (language === "zh" ? text.replaceAll("Orby", "奥比") : text);
+
 /** Resolves a WAV file, or null if there was nothing to say or nobody is waiting any more. */
 export function say(language, text, speed, isGone) {
   const mine = turn.then(async () => {
@@ -160,7 +163,7 @@ export function say(language, text, speed, isGone) {
     const engine = await engineFor(language);
     if (!text || isGone()) return null;
     const { samples, sampleRate } = await engine.generateAsync({
-      text,
+      text: readable(language, text),
       generationConfig: new speech.GenerationConfig({ ...TUTORS[language].how, speed: Math.min(Math.max(speed, 0.5), 1.5) }),
       enableExternalBuffer: false,
     });

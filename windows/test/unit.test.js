@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as store from "../web/store.js";
 import { amend, caught, compare, sameWords } from "../web/compare.js";
 import { halves, letters } from "../web/poster.js";
-import { complicationNote, partialField, recent, systemPrompt } from "../web/tutor.js";
+import { complicationNote, judge, matches, partialField, partialReply, recent, systemPrompt } from "../web/tutor.js";
 import { FEELINGS, mark, stage } from "../web/stage.js";
 import { SCENES } from "../web/languages.js";
 import { ingredients, whoReturns } from "../web/encounters.js";
@@ -234,4 +234,37 @@ test("the log tells where the main model runs, not its helper", () => {
   assert.deepEqual(placement(load(49) + load(20)).layers, [20, 49]);
   assert.deepEqual(placement(load(20) + load(49)).layers, [49, 49]);
   assert.equal(placement("").layers, null);
+});
+
+test("a French ending that sounds the same is not a mistake in a word on its own", async () => {
+  const said = await judge({ id: "fr", exercise: { english: "to book", answer: "réserver" }, said: "Réservé." });
+  assert.equal(said.right, true);
+  assert.equal(said.better, "réserver");
+});
+
+test("a translation that says more or less than the tutor is noticed", () => {
+  assert.ok(!matches("J'habite près du vieux port.", "I live near the old port. Do you like the sea?"));
+  assert.ok(!matches("Je travaille sur le bateau. Tu aimes Marseille ?", "I work on the boat. Do you like Marseille? Yes."));
+  assert.ok(!matches("Ciao! Dove abiti?", "Hi!"));
+  assert.ok(matches("Je travaille sur le bateau. Tu aimes Marseille ?", "I work on the boat. Do you like Marseille?"));
+  assert.ok(matches("Ciao... Come stai?", "Hi... How are you?"));
+  assert.ok(matches("你好！我刚下班，饿死了。你今天吃了什么？", "Hi! I just got off work and I'm starving. What did you eat today?"));
+  assert.ok(matches("Costa 3.50 euro. Va bene?", "It costs 3.50 euros. Is that all right?"));
+  assert.ok(matches("Il a dit « Non ! » hier.", "He said \"No!\" yesterday."));
+});
+
+test("the question follows the reply, and is not said twice", () => {
+  const read = (reply, question) => partialReply(JSON.stringify({ reply, question, feeling: "calm" }));
+  assert.deepEqual(read("J'habite ici.", "Et toi ?"), { value: "J'habite ici. Et toi ?", complete: true });
+  assert.deepEqual(read("我住在成都。", "你呢？"), { value: "我住在成都。你呢？", complete: true });
+  assert.equal(read("Ciao! Come stai?", "Come stai?").value, "Ciao! Come stai?");
+  assert.equal(read("A domani!", "").value, "A domani!");
+  // While it arrives, nothing that was shown is taken back.
+  const full = JSON.stringify({ reply: "Ciao! Come stai?", question: "Come stai?" });
+  let last = "";
+  for (let i = 0; i <= full.length; i++) {
+    const { value } = partialReply(full.slice(0, i)) ?? { value: "" };
+    assert.ok(value.startsWith(last));
+    last = value;
+  }
 });

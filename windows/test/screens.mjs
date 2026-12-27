@@ -12,8 +12,8 @@ const [, , out] = process.argv;
 const PAGE = "http://localhost:47813";
 
 const TURNS = [
-  { reply: "你好！我刚下班，饿死了。你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
-  { reply: "面条很好！辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy?", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
+  { reply: "你好！我刚下班，饿死了。", question: "你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
+  { reply: "面条很好！", question: "辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy? Yes.", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
 ];
 const CHECK = { better: "我昨天吃了面条。", pinyin: "Wǒ zuótiān chī le miàntiáo.", why: "Time words go before the verb." };
 const ENCOUNTERS = [
@@ -21,9 +21,11 @@ const ENCOUNTERS = [
   { title: "One <Umbrella>", situation: "It pours at the bus stop.", role: "a shy student", goal: "Offer to share, and ask where they are going.", complication: "The last bus has gone.", new_goal: "Find another way home." },
 ];
 const EXERCISES = { exercises: [["I bought tea yesterday.", "我昨天买了茶。"], ["She comes today.", "她今天来。"], ["We ate at home yesterday.", "我们昨天在家吃了饭。"], ["I work <tomorrow>.", "我明天工作。"]].map(([english, answer]) => ({ english, answer, pinyin: "pīnyīn" })) };
-const VERDICTS = { "我昨天买茶了": { better: "我昨天买茶了。", pinyin: "p", why: "", fits: true }, "她来今天": { better: "她今天来。", pinyin: "Tā jīntiān lái.", why: "Time words go before the verb.", fits: true }, "你好": { better: "你好。", pinyin: "p", why: "", fits: false } };
+const VERDICTS = { "我昨天买茶了": { better: "我昨天买茶了。", pinyin: "p", why: "", fits: true }, "她来今天": { better: "她今天来。", pinyin: "Tā jīntiān lái.", why: "Time words go before the verb.", fits: true }, "你好": { better: "你好。", pinyin: "p", why: "", fits: false }, "mi alzo alle sei": { better: "Mi alzo alle sette.", why: "Seven is sette.", fits: true }, "boh": { better: "boh", why: "", fits: false } };
 const RECAP = { summary: "You talked about food with Lin Yue.", went_well: "You answered in a full sentence.", mistakes: [{ pattern: "Time word after the verb", said: "我吃面条昨天", better: "我昨天吃了面条。" }], facts: ["Likes noodles."], next_focus: "Put time words before the verb.", cards: [{ front: "面条", pinyin: "miàntiáo", back: "noodles", example: "我昨天吃了面条。" }] };
 
+const PHRASES = { phrases: [["I play the guitar.", "Suono la chitarra."], ["I listen to music every day.", "Ascolto musica ogni giorno."], ["I like jazz.", "Mi piace il jazz."], ["Do you sing?", "Tu canti?"], ["I go to concerts.", "Vado ai concerti."]].map(([english, answer]) => ({ english, answer })) };
+let reached = false; // what the recap says about the aim of a lesson
 let installed = false;
 let failNext = false;
 let turn = 0;
@@ -51,10 +53,10 @@ const ollama = createServer(async (request, response) => {
       say({ error: "out of memory" });
     } else if (q.format) {
       const fields = Object.keys(q.format.properties);
-      const answer = fields.includes("cards") ? { ...RECAP, ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
-      const parts = JSON.stringify(answer).match(/[\s\S]{1,9}/g);
+      const answer = fields.includes("english") ? { english: ["Noodles are great!", "Were they spicy?"] } : fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
+      const parts = JSON.stringify(answer).match(/[\s\S]{1,8}/g);
       for (const [i, text] of parts.entries()) {
-        if (answer.reply && i === 3) await holdReply;
+        if (answer.reply && i === 5) await holdReply;
         say({ message: { content: text }, done: false });
       }
       say({ message: { content: "" }, done: true, done_reason: "stop", eval_count: 80, eval_duration: 2e9 });
@@ -88,6 +90,7 @@ mkdirSync(join(home, "Ollama"));
 for (const recognizer of ["hearing", "hearing-european"]) mkdirSync(join(home, "Orbish", "voices", recognizer), { recursive: true });
 writeFileSync(join(home, "Ollama", "server.log"), ["srv    load_model: loading model 'x'", "load_tensors: offloaded 20/49 layers to GPU", "load_tensors: offloaded 5/5 layers to GPU"].join("\r\n"));
 const app = launch(home);
+process.on("exit", () => app.kill()); // also when a check fails
 await answering();
 
 // Other websites must not reach the data or the model.
@@ -135,7 +138,8 @@ const shot = (name, p = page) => p.screenshot({ path: `${out}/${name}.png` });
 const tap = (name) => page.click(`[data-do="${name}"]`);
 /** Chooses a situation on the first screen and starts it. */
 const begin = async (id, p = page) => {
-  await p.click(`.picks [data-arg="${id}"]`);
+  await p.click(`.tabs [data-arg="${id === "free" ? "home" : "situations"}"]`);
+  if (id !== "free") await p.click(`.picks [data-arg="${id}"]`);
   await p.click("#start");
 };
 const answer = async (text, p = page) => {
@@ -151,7 +155,8 @@ await tap("download");
 await page.waitForSelector("text=3.0 of 8.0 GB");
 await shot("2-downloading");
 await tap("skipVoices");
-await page.waitForSelector("text=Ciao!");
+// The first questions: language, topics, minutes and level.
+await page.waitForSelector("text=Hi, I'm Orby");
 await page.waitForFunction(() => document.querySelector(".orb.live canvas").width > 100);
 // At rest its light moves, while the face stands still.
 await page.waitForTimeout(1500);
@@ -161,17 +166,38 @@ await page.waitForTimeout(700);
 const [later, samePlace] = await resting();
 assert.ok(!light.equals(later));
 assert.equal(place, samePlace);
-for (const id of ["it", "fr", "zh"]) {
+await shot("3-welcome-language");
+await page.fill("#goal", "Family in Bologna");
+await tap("welcomeOn");
+for (const topic of ["music", "food", "travel", "games", "books", "art"]) await page.click(`[data-arg="${topic}"]`);
+await page.click('[data-arg="history"]');
+await page.waitForSelector("text=Choose up to 6");
+for (const topic of ["travel", "games", "books", "art"]) await page.click(`[data-arg="${topic}"]`);
+await shot("3-welcome-topics");
+await tap("welcomeOn");
+await page.click('[data-do="minutes"][data-arg="20"]');
+await shot("3-welcome-minutes");
+await tap("welcomeOn");
+assert.ok(await page.locator('[data-do="welcomeOn"]').isDisabled());
+await page.click('[data-do="startAt"][data-arg="A1"]');
+await shot("3-welcome-level");
+await tap("welcomeOn");
+await page.waitForSelector("text=Your plan for today");
+await shot("3-home-it");
+// Another language only asks for its level.
+for (const id of ["fr", "zh"]) {
   await page.click(`.languages [data-arg="${id}"]`);
-  await page.click("text=/^Meet /");
+  await page.click('[data-do="startAt"][data-arg="A1"]');
+  await tap("welcomeOn");
   await shot(`3-home-${id}`);
 }
+assert.deepEqual(await page.locator(".plan span").allTextContents(), ["Learn: Tell about your day", "Use it: Tell about your day", (await page.locator(".plan span").allTextContents())[2]]);
+await page.click('.tabs [data-arg="situations"]');
 
 // The arrows go round the situations, and the orb stays where it is.
 await page.evaluate(() => (window.orb = document.querySelector("#stage")));
 await page.keyboard.press("ArrowLeft");
 assert.equal(await page.textContent("#title"), "Tell what happened");
-await page.keyboard.press("ArrowRight");
 await page.keyboard.press("ArrowRight");
 assert.equal(await page.textContent("#title"), "Random encounter");
 await page.click('.start [aria-label="Next situation"]');
@@ -226,6 +252,9 @@ await tap("tryFix");
 await page.waitForSelector("#stage.listening");
 saying = "我昨天吃面条";
 await page.waitForSelector(".unit.missed");
+// The model translated more than was said, so another translation was asked for.
+await page.waitForSelector(".tutor.ready >> text=/^Noodles are great! Were they spicy\\?$/");
+assert.equal(await page.locator("text=Yes.").count(), 0);
 await page.waitForSelector("#stage.wink");
 assert.equal(await page.textContent(".unit.missed"), "了");
 await tap("hint");
@@ -235,9 +264,29 @@ await tap("leave");
 await page.waitForSelector("text=New cards");
 await shot("7-recap");
 await page.click('.tabs [data-arg="review"]');
-await tap("show");
+await page.waitForSelector(".side.front >> text=noodles");
+assert.doesNotMatch(await page.textContent(".deck"), /面条/); // the answer is not there yet
+assert.equal(await page.locator(".review input").count(), 0); // and cannot be typed
 await shot("8-review");
-await page.click('[data-arg="yes"]');
+// A wrong answer turns the card, which stays in the pile.
+silence = 2000;
+saying = "你好";
+await page.keyboard.press("Space");
+await page.waitForSelector(".card.turned >> text=Not yet");
+await page.waitForTimeout(700);
+await shot("8-review-wrong");
+saying = "面条"; // repeating it does not count
+await page.keyboard.press("Space");
+await page.waitForSelector("text=Every word was understood.");
+await tap("nextCard");
+// The recognizer writes another character that sounds the same.
+saying = "面迢";
+await page.keyboard.press("Space");
+await page.waitForSelector(".card.turned >> text=Right");
+await page.waitForTimeout(700);
+await shot("8-review-right");
+assert.doesNotMatch(await page.textContent("#back"), /another way/); // it is the same word
+await page.keyboard.press("Enter"); // Next has the focus
 await page.waitForSelector("text=Nothing due");
 await page.click('.tabs [data-arg="progress"]');
 await shot("9-progress");
@@ -260,14 +309,14 @@ await shot("10-settings");
 
 const saved = JSON.parse(readFileSync(join(home, "Orbish", "data.json"), "utf8"));
 assert.deepEqual(saved.languages.zh.facts, ["Likes noodles."]);
-assert.equal(saved.languages.zh.sessions.length, 1);
+assert.deepEqual(saved.languages.zh.sessions.map((s) => s.kind), ["talk", "review"]);
 turn = 0;
 await page.reload();
 await tap("skipVoices");
 await page.click('.languages [data-arg="zh"]');
 await begin("order");
 await page.waitForSelector("#lines > .tutor.ready");
-const chats = requests.filter((r) => r.format);
+const chats = requests.filter((r) => r.format && !r.format.properties.english);
 assert.match(chats.at(-1).messages[0].content, /Likes noodles/);
 // The check starts exactly like the turn before it, so the model need not reread.
 const at = chats.findIndex((r) => r.format.properties.better);
@@ -298,7 +347,7 @@ await shot("14-complication");
 const sprung = requests.filter((r) => r.format?.properties.reply).at(-1).messages.at(-1).content;
 assert.match(sprung, /^我们一起走吧\n[\s\S]*The last bus has gone/);
 // The note does not reach the correction or the recap.
-assert.doesNotMatch(requests.at(-1).messages.at(-1).content, /last bus/);
+assert.doesNotMatch(requests.filter((r) => r.format?.properties.better).at(-1).messages.at(-1).content, /last bus/);
 assert.equal(await page.locator("#stage.proud").count(), 0);
 turn = 1;
 await answer("我叫出租车");
@@ -324,7 +373,8 @@ assert.match(requests.at(-1).messages[0].content, /met the learner before[\s\S]*
 await tap("leave");
 
 // A mistake is practised: first the learner's own sentence, then new ones.
-await tap("practise");
+await page.click('.tabs [data-arg="progress"]');
+await tap("practiseThis");
 await page.waitForSelector("text=1 of 5");
 await shot("18-practise-own");
 await page.fill("#exercise", "我吃面条昨天");
@@ -351,7 +401,7 @@ await tap("useIt");
 await page.waitForSelector("text=Your aim");
 assert.match(requests.at(-1).messages[1].content, /To practise: Time word after the verb/);
 await tap("go");
-assert.equal(await page.locator('[data-do="practise"]').count(), 0); // not due before tomorrow
+assert.equal(await page.locator('.plan >> text=Practise:').count(), 0); // done today
 await page.click('.tabs [data-arg="progress"]');
 await tap("practiseThis");
 await page.waitForSelector("text=1 of 5");
@@ -402,7 +452,7 @@ await context.route("**/speak", (route) => {
 });
 turn = 0;
 await page.reload();
-await page.waitForSelector("text=Download the tutors' voices");
+await page.waitForSelector("text=Download Orby's voices");
 await shot("12-voices");
 await tap("downloadVoices");
 await page.click('.languages [data-arg="zh"]');
@@ -506,11 +556,142 @@ await page.waitForSelector(".languages");
 await page.click('.languages [data-arg="it"]'); // one download serves both
 assert.equal(await page.locator(".notice >> text=Download listening").count(), 0);
 
+// The map of lessons: what is below the level is open, the rest unlocks in order.
+await page.click('.tabs [data-arg="lessons"]');
+const lit = (name) => page.locator(`.node.${name}`).count();
+const [done, open] = [await lit("done"), await lit("open")];
+assert.equal(done, 0);
+assert.equal(open, 8 + 2 + 1); // the eight of A0, its two topics, and the first of A1
+await page.click('.node[data-arg="A1-family"]');
+await page.waitForSelector("#lesson >> text=Finish Tell about your day to unlock it.");
+await page.click('.node[data-arg="A1-day"]');
+await page.waitForTimeout(300);
+await shot("25-lessons");
+
+// The map slides with the mouse, and a pull does not choose the lesson below it.
+const slid = () => page.evaluate(() => document.querySelector("#map").scrollLeft);
+const start = await slid();
+const spot = await page.locator('.node[data-arg="A1-family"]').boundingBox();
+await page.mouse.move(spot.x + 20, spot.y + 20);
+await page.mouse.down();
+await page.mouse.move(spot.x - 180, spot.y + 20, { steps: 5 });
+await page.mouse.up();
+assert.equal(await slid(), start + 200);
+assert.equal(await page.getAttribute(".node[aria-pressed=true]", "data-arg"), "A1-day");
+await page.mouse.wheel(0, 150);
+await page.waitForFunction((x) => document.querySelector("#map").scrollLeft === x, start + 350);
+await page.click('.node[data-arg="A1-family"]');
+assert.equal(await page.getAttribute(".node[aria-pressed=true]", "data-arg"), "A1-family");
+await page.click('.node[data-arg="A1-day"]');
+
+// A lesson: hear and repeat, recall from memory, then use the phrases.
+await page.click("#lesson .primary");
+await page.waitForSelector("text=New phrase 1 of 5");
+heardText = "mi alzo alle sei";
+await page.click(".mic");
+await page.waitForSelector(".unit.missed");
+assert.equal(await page.textContent(".unit.missed"), "sette");
+await shot("26-lesson-learn");
+for (let i = 0; i < 5; i++) await tap("quizOn");
+const DAY = { "I get up at seven.": "Mi alzo alle sette.", "Then I have breakfast.": "poi faccio colazione", "I start work at nine.": "comincio a lavorare alle nove", "In the evening I cook at home.": "la sera cucino a casa", "I often go to bed late.": "vado spesso a letto tardi" };
+const recall = async (text) => {
+  await page.fill("#exercise", text);
+  await page.press("#exercise", "Enter");
+};
+for (let left = 5; left > 0; left--) {
+  const english = await page.textContent("h1.ask");
+  if (english === "I get up at seven." && left > 0) {
+    // The mistake is only pointed to at first.
+    await recall("mi alzo alle sei");
+    await page.waitForSelector("text=Not yet. Put the marked words right.");
+    assert.equal(await page.textContent(".fix .off"), "sei");
+    assert.doesNotMatch(await page.textContent("#quiz"), /sette/);
+    await shot("27-lesson-try-again");
+    await recall("mi alzo alle sei");
+    await page.waitForSelector("text=It comes back at the end.");
+    await shot("28-lesson-shown");
+  } else {
+    await recall(DAY[english]);
+    await page.waitForSelector(".fix >> text=Right");
+  }
+  await tap("quizOn");
+}
+// Whoever speaks reaches the microphone with the space bar, right after Next.
+heardText = "mi alzo alle sette";
+await page.evaluate(() => document.activeElement.blur());
+await page.keyboard.press("Space");
+await page.waitForSelector(".fix >> text=Right");
+await tap("quizOn");
+await page.waitForSelector("text=4 of 5 recalled at the first try");
+await shot("29-lesson-use");
+
+// In the situation, a mistake is put right by the learner first.
+turn = 0;
+await page.click("#quiz .primary");
+await page.waitForSelector("#lines > .tutor.ready");
+const told = requests.at(-1).messages[0].content;
+assert.match(told, /You play a new flatmate[\s\S]*Mi alzo alle sette\. \/ Poi faccio colazione/);
+assert.match(told, /You are Orby, 58/);
+CHECK.better = "Ieri sono andato a casa.";
+await answer("ieri ho andato a casa");
+await page.waitForSelector("text=Not yet. Put the marked words right.");
+assert.doesNotMatch(await page.textContent(".fix"), /sono/);
+await shot("30-lesson-fix-first");
+heardText = "ieri sono andato a casa";
+await tap("tryFix");
+await page.waitForSelector("text=Every word was understood.");
+await page.waitForSelector("text=You did it. Press End to finish the lesson.");
+await tap("leave");
+await page.waitForSelector("text=Talk about your people");
+await shot("31-lesson-complete");
+await page.click("text=To the lessons");
+assert.equal(await lit("done"), 1);
+await page.click('.tabs [data-arg="home"]');
+assert.equal(await page.locator(".plan .done").count(), 2);
+await shot("32-home-plan-done");
+
+// A lesson about an interest is written by the model. If the tutor misses that the aim is reached, the recap says so.
+await page.click('.tabs [data-arg="lessons"]');
+await page.click('.node[data-arg="A0-topic-music"]');
+await page.click("#lesson .primary");
+await page.waitForSelector("text=Suono la chitarra.");
+assert.match(requests.at(-1).messages[1].content, /The topic: music/);
+for (let i = 0; i < 5; i++) await tap("quizOn");
+const MUSIC = { ...DAY, ...Object.fromEntries(PHRASES.phrases.map((x) => [x.english, x.answer])) };
+for (let i = 0; i < 6; i++) { // one is from the lesson before
+  await recall(MUSIC[await page.textContent("h1.ask")]);
+  await page.waitForSelector(".fix >> text=Right");
+  await tap("quizOn");
+}
+turn = 0;
+await page.click("#quiz .primary");
+await page.waitForSelector("#lines > .tutor.ready");
+await answer("suono la chitarra");
+await page.waitForSelector(".fix");
+TURNS[1].scene_done = false;
+await tap("leave");
+await page.waitForSelector("text=/Lesson|Almost/");
+
+// The level test ends when a level is too hard, and only suggests the result.
+await page.click('.tabs [data-arg="lessons"]');
+await tap("levelTest");
+for (let i = 0; i < 2; i++) {
+  await tap("pass");
+}
+await page.waitForSelector("text=Complete beginner. You begin with the first lesson.");
+await page.click('[data-do="startAt"][data-arg="A2"]');
+await shot("33-level-test");
+await tap("acceptLevel");
+await page.waitForSelector("#map");
+assert.equal(await page.inputValue("#lessonLevel"), "A2");
+await page.click('.tabs [data-arg="home"]');
+assert.equal(await page.inputValue("#level"), "A1"); // free talking keeps its own level
+
 const small = await context.newPage();
 await small.setViewportSize({ width: 420, height: 700 });
 await small.emulateMedia({ colorScheme: "dark" });
 await small.goto(PAGE);
-await small.waitForSelector(".picks");
+await small.waitForSelector("#start");
 await shot("11-narrow-dark", small);
 // An answer given while the reply is still being written waits for it.
 turn = 0;
