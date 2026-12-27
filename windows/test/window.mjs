@@ -30,7 +30,7 @@ const args = [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "--use-fake
 const open = async () => {
   const app = await _electron.launch({ executablePath: electron, args, env });
   const page = await app.firstWindow();
-  await page.waitForSelector("text=Download the tutors' voices");
+  await page.waitForSelector("text=Download Orby's voices");
   return [app, page];
 };
 const close = async (app) => {
@@ -62,12 +62,12 @@ await app.evaluate(({ app, dialog }) => {
   process.kill(app.getAppMetrics().find((p) => p.name === "Orbish server").pid);
 });
 await page.waitForEvent("load");
-await page.waitForSelector("text=Download the tutors' voices");
+await page.waitForSelector("text=Download Orby's voices");
 
 // What was changed just before closing is kept, and so is the size.
 await page.click('[data-do="skipVoices"]');
 await page.click('.languages [data-arg="fr"]');
-await page.waitForSelector("text=/^Meet /");
+await page.waitForSelector("text=Hi, I'm Orby");
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 700));
 await page.waitForTimeout(300);
 await close(app);

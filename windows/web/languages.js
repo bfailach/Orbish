@@ -1,4 +1,7 @@
-// The three languages, their original tutors, and the scenes they share.
+// The three languages, their tutor, and the scenes they share.
+
+/** The character's name, in every language. */
+export const NAME = "Orby";
 
 export const LEVELS = {
   A0: "Complete beginner",
@@ -13,31 +16,31 @@ export const LANGUAGES = {
   it: {
     name: "Italian",
     speech: "it-IT",
-    tutor: "Nerina",
+    tutor: NAME,
     hello: "Ciao!",
-    intro: "Sono Nerina",
+    intro: `Sono ${NAME}`,
     persona:
-      "Nerina, 58, who runs a small bicycle repair shop in Bologna. Dry humour, impatient with small talk about the weather, curious about how people spend their evenings, fond of cooking disasters.",
+      `${NAME}, 58, who runs a small bicycle repair shop in Bologna. Dry humour, impatient with small talk about the weather, curious about how people spend their evenings, fond of cooking disasters.`,
     place: "Bologna",
   },
   fr: {
     name: "French",
     speech: "fr-FR",
-    tutor: "Bastien",
+    tutor: NAME,
     hello: "Salut !",
-    intro: "Je suis Bastien",
+    intro: `Je suis ${NAME}`,
     persona:
-      "Bastien, 34, a ferry deckhand in Marseille who draws comics between crossings. Gentle, observant, asks odd but good questions, laughs at his own drawings.",
+      `${NAME}, 34, a ferry deckhand in Marseille who draws comics between crossings. Gentle, observant, asks odd but good questions, laughs at his own drawings.`,
     place: "Marseille",
   },
   zh: {
     name: "Chinese",
     speech: "zh-CN",
-    tutor: "Lin Yue",
+    tutor: NAME,
     hello: "你好！",
-    intro: "我叫林月",
+    intro: `我叫${NAME}`,
     persona:
-      "Lin Yue (林月), 27, a night-shift radio host in Chengdu. Quick, warm, a little mischievous, collects stories from callers and is always hungry.",
+      `${NAME}, 27, a night-shift radio host in Chengdu. Quick, warm, a little mischievous, collects stories from callers and is always hungry.`,
     place: "Chengdu",
   },
 };

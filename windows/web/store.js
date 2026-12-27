@@ -10,7 +10,10 @@ const INTERVALS = [0, 1, 3, 7, 16, 35, 80];
 export const PASSES = 3;
 
 const emptyLanguage = () => ({
-  level: null,
+  level: null, // of free talking
+  lessonLevel: null, // where the lessons start
+  lessons: {}, // by id: { learned, done } as times, and `phrases` if the model wrote them
+  plan: null, // today's, from plan.js
   goal: "",
   facts: [],
   mistakes: [], // { pattern, said, better }, and once practised: passed (how often), due
@@ -25,6 +28,9 @@ const emptyLanguage = () => ({
 const empty = () => ({
   version: 1,
   current: "it",
+  welcomed: false, // the first questions have been answered
+  topics: [], // of interest, from course.js
+  minutes: 15, // to learn each day
   model: "gemma4:12b",
   rate: 0.9,
   handsFree: false,
@@ -107,6 +113,13 @@ export function addCards(target, cards, now = Date.now()) {
   }
 }
 
+/** Keeps the phrases of a lesson. They have just been recalled, so they return tomorrow. */
+export function addPhrases(target, phrases, now = Date.now()) {
+  const before = target.cards.length;
+  addCards(target, phrases.map(({ english, answer, pinyin }) => ({ front: answer, ...(pinyin && { pinyin }), back: english, example: "" })), now);
+  for (const card of target.cards.slice(before)) gradeCard(card, true, now);
+}
+
 export const dueCards = (target, now = Date.now()) =>
   target.cards.filter((c) => c.due <= now).sort((a, b) => a.due - b.due);
 
@@ -151,10 +164,10 @@ export function remember(target, { name, role }, meeting) {
   person.met.push(meeting);
 }
 
-/** Days in a row with a conversation, in any language, up to today or yesterday. */
+/** Days in a row with something finished, in any language, up to today or yesterday. */
 export function streak(now = Date.now()) {
   const days = new Set(
-    Object.values(state.languages).flatMap((l) => l.sessions.map((s) => localDay(s.at))),
+    Object.values(state.languages).flatMap((l) => l.sessions.filter((s) => s.finished !== false).map((s) => localDay(s.at))),
   );
   let offset = days.has(localDay(now)) ? 0 : -1;
   let count = 0;
@@ -167,3 +180,7 @@ export function streak(now = Date.now()) {
 
 export const minutesSince = (target, days, now = Date.now()) =>
   Math.round(target.sessions.filter((s) => s.at >= now - days * DAY).reduce((n, s) => n + s.minutes, 0));
+
+/** Minutes learned today, in all languages. */
+export const minutesToday = (now = Date.now()) =>
+  Math.round(Object.values(state.languages).flatMap((l) => l.sessions).filter((s) => localDay(s.at) === localDay(now)).reduce((n, s) => n + s.minutes, 0));

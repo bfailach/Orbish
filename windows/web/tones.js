@@ -37,4 +37,4 @@ const cell = (s) => `<li><svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true
 /** The curves of every syllable, for the learner to compare. `tutor` is the name to give the other line. */
 export const tonesView = ({ syllables, spoken }, tutor) => `<div class="tones"><p class="tag">Tones</p>
   <ol>${syllables.map(cell).join("")}</ol>
-  <p class="small soft">Solid line: your voice. ${spoken ? `Dashed line: ${esc(tutor)}.` : `To see ${esc(tutor)}'s line beside it, download the tutors' own voices in Settings.`} Orbish only draws the pitch. It does not judge it.</p></div>`;
+  <p class="small soft">Solid line: your voice. ${spoken ? `Dashed line: ${esc(tutor)}.` : `To see ${esc(tutor)}'s line beside it, download ${esc(tutor)}'s own voices in Settings.`} Orbish only draws the pitch. It does not judge it.</p></div>`;
