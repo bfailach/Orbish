@@ -31,6 +31,10 @@ const empty = () => ({
   welcomed: false, // the first questions have been answered
   topics: [], // of interest, from course.js
   minutes: 15, // to learn each day
+  sparks: 0, // the app's own money, from shop.js
+  owned: [], // what it bought
+  look: {}, // what the orb has on, by kind
+  rewardedDay: null, // the last day on which the daily minutes were rewarded
   model: "gemma4:12b",
   rate: 0.9,
   handsFree: false,

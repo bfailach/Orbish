@@ -312,6 +312,61 @@ const playInWindows = (text, voice, rate, onPlaying) =>
     speechSynthesis.speak(u);
   });
 
+/** Plays what the microphone took down: 16-bit samples, 16000 a second. The silence around the words is left out. */
+export async function playRecording(recording) {
+  stopSpeaking();
+  const mine = turn;
+  const samples = spokenPart(new Int16Array(await recording.arrayBuffer()));
+  if (turn !== mine) return;
+  const url = URL.createObjectURL(new Blob([wavHeader(samples.length), samples], { type: "audio/wav" }));
+  const player = new Audio(url);
+  await new Promise((resolve) => {
+    player.onended = player.onerror = resolve;
+    silence = () => {
+      player.pause();
+      resolve();
+    };
+    player.play().catch(resolve);
+  });
+  URL.revokeObjectURL(url);
+}
+
+const HEARD_RATE = 16000;
+
+/** Cuts off what lies more than a moment before the first and after the last loud sound. */
+export function spokenPart(samples) {
+  const step = HEARD_RATE / 50;
+  const loud = [];
+  for (let at = 0; at < samples.length; at += step) {
+    let sum = 0;
+    for (const s of samples.subarray(at, at + step)) sum += s * s;
+    loud.push(Math.sqrt(sum / step));
+  }
+  const enough = Math.max(...loud) * 0.12;
+  const first = loud.findIndex((x) => x >= enough);
+  const last = loud.findLastIndex((x) => x >= enough);
+  const around = 12; // steps, about a quarter of a second
+  return samples.slice(Math.max(0, first - around) * step, (last + 1 + around) * step);
+}
+
+function wavHeader(length) {
+  const view = new DataView(new ArrayBuffer(44));
+  const word = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  word(0, "RIFF");
+  view.setUint32(4, 36 + length * 2, true);
+  word(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // plain samples
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, HEARD_RATE, true);
+  view.setUint32(28, HEARD_RATE * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  word(36, "data");
+  view.setUint32(40, length * 2, true);
+  return view;
+}
+
 const askHere = (body, signal) =>
   fetch("/speak", { method: "POST", headers: { "content-type": "application/json", "x-orbish": "1" }, body: JSON.stringify(body), signal });
 

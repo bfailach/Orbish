@@ -111,6 +111,12 @@ await context.addInitScript(() => {
   window.spoken = [];
   // Every sound effect, with what the tutor was doing when it began.
   window.sounded = [];
+  window.played = []; // what was played from a file
+  const play = Audio.prototype.play;
+  Audio.prototype.play = function () {
+    played.push(this.src);
+    return play.call(this);
+  };
   const createGain = AudioContext.prototype.createGain;
   AudioContext.prototype.createGain = function () {
     const mood = document.querySelector("#stage")?.className.split(" ")[1];
@@ -259,6 +265,28 @@ await page.waitForSelector("#stage.wink");
 assert.equal(await page.textContent(".unit.missed"), "了");
 await tap("hint");
 await shot("6-correction");
+// The learner hears their own voice: the answer, and the correction said again.
+const played = () => page.evaluate(() => played);
+await tap("hearMe");
+await page.waitForFunction(() => played.length === 1);
+await tap("hearTry");
+await page.waitForFunction(() => played.length === 2);
+assert.ok((await played()).every((url) => url.startsWith("blob:")));
+// A sentence of the tutor's can be said again as well. It is not an answer, and is rewarded once.
+const earlier = requests.length;
+const sparks = () => page.evaluate(async () => (await import("/store.js")).state.sparks);
+const had = await sparks();
+saying = "面条很好辣不辣";
+for (let i = 0; i < 2; i++) {
+  await page.click('.keys [data-do="repeat"]');
+  await page.waitForSelector("#stage.listening");
+  await page.waitForSelector("#stage.idle.proud");
+  await page.waitForSelector(".repeat >> text=Every word was understood.");
+}
+await page.waitForSelector("#earned.show");
+assert.equal(await sparks(), had + 1);
+assert.equal(requests.length, earlier);
+await shot("6-repeat");
 
 await tap("leave");
 await page.waitForSelector("text=New cards");
@@ -288,6 +316,26 @@ await shot("8-review-right");
 assert.doesNotMatch(await page.textContent("#back"), /another way/); // it is the same word
 await page.keyboard.press("Enter"); // Next has the focus
 await page.waitForSelector("text=Nothing due");
+// What was earned buys a look for the orb, which stays after leaving the shop. Trying on does not.
+await page.evaluate(async () => ((await import("/store.js")).state.sparks = 160));
+const look = () => page.evaluate(() => [document.documentElement.dataset.around, document.querySelectorAll("#stage .worn").length, getComputedStyle(document.documentElement).getPropertyValue("--pixels")]);
+await page.click('.tabs [data-arg="home"]');
+await page.click('[data-arg="shop"]');
+await page.click('[data-arg="crown"]');
+assert.deepEqual(await look(), ["crown", 2, "#f4f9ff"]);
+assert.ok(await page.isDisabled('[data-do="buy"]'));
+await page.waitForSelector("text=440 sparks more to go.");
+await shot("8-shop");
+await page.click('[data-arg="mint"]');
+assert.deepEqual(await look(), ["", 0, "#8ff5c8"]);
+await tap("buy");
+await page.waitForSelector('[data-arg="mint"] >> text=On');
+await page.click('[data-arg="headphones"]');
+await page.click('.tabs [data-arg="home"]');
+assert.deepEqual(await look(), ["", 0, "#8ff5c8"]);
+assert.equal(await page.textContent("#sparks"), "80");
+const { sparks: rest, owned } = await fetch(`${PAGE}/data`).then((r) => r.json());
+assert.deepEqual([rest, owned], [80, ["mint"]]);
 await page.click('.tabs [data-arg="progress"]');
 await shot("9-progress");
 await page.click('.tabs [data-arg="settings"]');
