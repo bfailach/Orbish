@@ -18,13 +18,14 @@ float noise(vec2 p) {
 }
 vec3 soften(vec3 x) { vec3 y = exp(-2. * x); return (1. - y) / (1. + y); }
 vec3 linear(float r, float g, float b) { return pow(vec3(r, g, b) / 255., vec3(2.2)); }
+uniform vec3 tints[6], glow; // from dark to bright, and that of the veil
 vec3 dawn(float e) {
-  vec3 c = mix(vec3(0), linear(10., 16., 72.), clamp(e / .3, 0., 1.));
-  c = mix(c, linear(44., 42., 168.), clamp((e - .3) / .2, 0., 1.));
-  c = mix(c, linear(138., 56., 208.), clamp((e - .5) / .16, 0., 1.));
-  c = mix(c, linear(240., 80., 156.), clamp((e - .66) / .14, 0., 1.));
-  c = mix(c, linear(255., 159., 154.), clamp((e - .8) / .12, 0., 1.));
-  return mix(c, linear(255., 233., 220.), clamp((e - .92) / .08, 0., 1.));
+  vec3 c = mix(vec3(0), tints[0], clamp(e / .3, 0., 1.));
+  c = mix(c, tints[1], clamp((e - .3) / .2, 0., 1.));
+  c = mix(c, tints[2], clamp((e - .5) / .16, 0., 1.));
+  c = mix(c, tints[3], clamp((e - .66) / .14, 0., 1.));
+  c = mix(c, tints[4], clamp((e - .8) / .12, 0., 1.));
+  return mix(c, tints[5], clamp((e - .92) / .08, 0., 1.));
 }
 void main() {
   // From the picture back to a round orb of radius 1.
@@ -49,7 +50,7 @@ void main() {
   float veil = pow(.5 + .5 * sin(5. * u + 6. * n + 3. * m + .8 * flow), 3.);
   float spot = u - .5 * sin(flow * .45);
   vec3 c = dawn(e) * (.25 + .8 * pow(e, 1.2)) * (.72 + .26 * veil + .24 * exp(-spot * spot / .12));
-  c += linear(74., 60., 220.) * veil * smoothstep(.0, .22, e) * (1. - smoothstep(.2, .6, e)) * .35;
+  c += glow * veil * smoothstep(.0, .22, e) * (1. - smoothstep(.2, .6, e)) * .35;
   c *= light;
 
   // The glass itself: its bright edge and the curved gleam at the upper left.
@@ -100,6 +101,7 @@ const BEST = 13; // milliseconds between two pictures: a 60 or 75 Hz screen show
 const MOST = 960; // pixels across
 const WIDER = 1.16; // than the round orb, to leave room for its changes of form
 
+let light = null; // the colours inside: { colors, veil }
 let glass = null; // { canvas, gl, uniforms }, made once and moved from screen to screen
 let broken = false; // no shader on this PC, or the graphics driver took it away
 let box = null; // the stage on screen
@@ -145,7 +147,21 @@ function make() {
     still();
   });
   const names = ["size", "flow", "phase", "stretch", "sag", "lean", "two", "three", "seven", "level", "light", "wave", "tilt"];
-  return { canvas, gl, uniforms: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)])) };
+  return { canvas, gl, tints: gl.getUniformLocation(program, "tints"), glow: gl.getUniformLocation(program, "glow"), uniforms: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)])) };
+}
+
+/** A colour such as #2c2aa8 as the shader reckons with it. */
+const linear = (color) => [1, 3, 5].map((at) => (parseInt(color.slice(at, at + 2), 16) / 255) ** 2.2);
+
+function shine() {
+  glass.gl.uniform3fv(glass.tints, light.colors.flatMap(linear));
+  glass.gl.uniform3fv(glass.glow, linear(light.veil));
+}
+
+/** Changes the colours of the light: six of them, from dark to bright, and that of the veil above. */
+export function setLight(next) {
+  light = next;
+  if (glass) shine();
 }
 
 /** Moves every measure towards the pose of the moment, as if on a spring. */
@@ -261,7 +277,10 @@ function still() {
 export function enliven(stage, wanted) {
   if (!stage || !wanted || broken || matchMedia("(prefers-reduced-motion: reduce)").matches) return still();
   try {
-    glass ??= make();
+    if (!glass) {
+      glass = make();
+      shine();
+    }
   } catch (error) {
     console.warn("The orb stays still:", error);
     broken = true;

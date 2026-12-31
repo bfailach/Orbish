@@ -111,7 +111,9 @@ const checkPrompt = (id, said) => `Stop the conversation for a moment and act as
 
 ${said}
 
-better: the same sentence with real errors of grammar or word choice corrected, as a native speaker would say it, changing as little as possible. If a native speaker could say the sentence as it is, copy it exactly. Ignore punctuation, capitals and spelling, and do not change style.${id === "zh" ? "\npinyin: the tone-marked pinyin of better." : ""}
+${checkRules(id)}`;
+
+const checkRules = (id) => `better: the same sentence with real errors of grammar or word choice corrected, as a native speaker would say it, changing as little as possible. If a native speaker could say the sentence as it is, copy it exactly. Ignore punctuation, capitals and spelling, and do not change style.${id === "zh" ? "\npinyin: the tone-marked pinyin of better." : ""}
 why: one short sentence in English that names the error and the rule, or empty if you changed nothing.`;
 
 /** Reads a string field out of JSON that may still be arriving. */
@@ -320,14 +322,24 @@ const sameFrenchWord = (a, b) => !/\s/.test(b.trim()) && sameWords(spokenEnding(
 
 /**
  * Judges an answer to an exercise: { right, better, pinyin, why }. An answer in the
- * expected words, or the old mistake said again, needs no model.
+ * expected words, or the old mistake said again, needs no model. `match`, for a spoken
+ * answer, tells whether it can be the expected one after all. If it can, but not
+ * surely, a wrong answer is marked as `unsure`.
  */
-export async function judge({ id, exercise, said, ...options }) {
+export async function judge({ id, exercise, said, match, ...options }) {
   const { english, answer, pinyin, mistake } = exercise;
   if (sameWords(said, answer, id)) return { right: true, better: answer, pinyin, why: "" };
   if (english === undefined && sameWords(said, mistake.said, id)) return { right: false, better: answer, pinyin, why: mistake.pattern };
   if (id === "zh" && (await soundsAlike(said, answer))) return { right: true, better: answer, pinyin, why: "" };
   if (id === "fr" && sameFrenchWord(said, answer)) return { right: true, better: answer, pinyin, why: "" };
+  const fit = await match?.(answer);
+  if (fit === "yes") return { right: true, better: answer, pinyin, why: "" };
+  const verdict = await judgeByModel({ id, exercise, said, ...options });
+  return { ...verdict, unsure: !verdict.right && fit === "maybe" };
+}
+
+async function judgeByModel({ id, exercise, said, ...options }) {
+  const { english, answer, pinyin, mistake } = exercise;
   const task = english === undefined ? `to correct their own sentence "${mistake.said}"` : `to say in ${languageName(id)}: "${english}"`;
   const value = await ask({
     ...options,
@@ -377,6 +389,63 @@ export function writeRecap({ id, profile, scene, person, turns, ...options }) {
       { role: "system", content: system },
       { role: "user", content: `Record: ${record}\n\nScene: ${scene.title}\n\nTranscript:\n${transcript.slice(-9000)}\n\nCorrections:\n${fixes || "none"}` },
     ],
+  });
+}
+
+// ---- Stories -------------------------------------------------------------------
+
+/** Every request about a story begins alike, so that the model reads the story only once. */
+const storyMessages = (id, level, story, task) => [
+  {
+    role: "system",
+    content: [
+      `You are a patient and careful ${languageName(id)} teacher. One adult, an English speaker at level ${level} (${LEVELS[level]}), has heard this story and now tells it again aloud, in their own words:`,
+      ...Array.from({ length: story.parts }, (_, i) => `Part ${i + 1}: ${story.lines.filter((l) => l.part === i).map((l) => l.text).join(id === "zh" ? "" : " ")}`),
+      "The learner's words come from speech recognition, so ignore punctuation, capitals, spelling and misheard names.",
+    ].join("\n"),
+  },
+  { role: "user", content: task },
+];
+
+const toldSoFar = (told) => (told.length ? `The learner has told this so far:\n${told.join("\n")}` : "The learner has not begun yet.");
+
+/** One question that helps the learner to go on. */
+export function helpTelling({ id, level, story, told, ...options }) {
+  const chinese = id === "zh";
+  return ask({
+    ...options,
+    schema: object({ question: text, ...(chinese && { pinyin: text }), english: text }),
+    messages: storyMessages(id, level, story, `${toldSoFar(told)}
+
+The learner is stuck. question: one short, easy question in ${languageName(id)} about what happens next in the story, after the last thing they told. Do not give the answer away. ${LEVEL_RULES[level]}${chinese ? " Use simplified characters. pinyin is the tone-marked pinyin of question." : ""} english: the question in English.`),
+  });
+}
+
+/** Corrects one piece of what the learner told. Resolves null when there was nothing to correct. */
+export async function checkTold({ id, level, story, said, ...options }) {
+  const value = await ask({
+    ...options,
+    schema: checkSchema(id === "zh"),
+    temperature: 0,
+    messages: storyMessages(id, level, story, `The learner now says:
+
+${said}
+
+The words may stop in the middle of a sentence, and they need not be those of the story. Neither is an error.
+${checkRules(id)}`),
+  });
+  return !value.better.trim() || sameWords(said, value.better, id) ? null : { said, ...value };
+}
+
+/** Finds which parts of the story were told: { told: [true, ...], went_well }. */
+export function weighTold({ id, level, story, told, ...options }) {
+  return ask({
+    ...options,
+    schema: object({ told: { ...list({ type: "boolean" }, story.parts), minItems: story.parts }, went_well: text }),
+    temperature: 0,
+    messages: storyMessages(id, level, story, `${toldSoFar(told)}
+
+The learner has finished. told: for each part of the story, in order, true if the learner told the main thing that happens in it, however simply and whatever the mistakes, and false if it is missing. went_well: one short sentence in English, addressed to the learner as you, that names one thing they told well.`),
   });
 }
 

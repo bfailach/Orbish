@@ -48,29 +48,40 @@ const CAMERA = { distance: Math.hypot(11, 0.3), tilt: Math.atan2(0.3, 11), zoom:
 const CELL = 0.135;
 const ASIDE = 0.12; // the face looks slightly to the right, clear of the reflections
 
-/** Where a point on the front of the orb, `x` to the right and `z` up, is in the picture (0 to 1000). */
-function project(x, z) {
-  const y = Math.sqrt(RADIUS ** 2 - x ** 2 - z ** 2);
+/** Where a point on the front of the orb, `x` to the right and `z` up, is in the picture (0 to 1000). `flat` is through its middle. */
+function project(x, z, flat) {
+  const y = flat ? 0 : Math.sqrt(RADIUS ** 2 - x ** 2 - z ** 2);
   const up = z * Math.cos(CAMERA.tilt) - y * Math.sin(CAMERA.tilt);
   const near = y * Math.cos(CAMERA.tilt) + z * Math.sin(CAMERA.tilt);
   const scale = (CAMERA.zoom / (CAMERA.distance - near)) * 1000;
   return `${(500 + x * scale).toFixed(1)} ${(500 - up * scale).toFixed(1)}`;
 }
 
-/** The outline of every lit cell of a part, curved with the glass. */
-function outline([top, ...rows]) {
+/** The outline of every lit cell of a part, curved with the glass. Its rows may be wider or narrower than the face. `around` the orb it is flat, and may reach beyond. */
+function outline([top, ...rows], around = false) {
   const half = CELL * 0.42;
   return rows.flatMap((row, y) => [...row].map((cell, x) => {
     if (cell !== "#") return "";
-    const cx = (x - 7) * CELL + ASIDE;
+    const cx = (x - (row.length - 1) / 2) * CELL + (around ? 0 : ASIDE);
     const cz = (7 - top - y) * CELL;
-    return `M${[[-half, half], [half, half], [half, -half], [-half, -half]].map(([dx, dz]) => project(cx + dx, cz + dz)).join("L")}Z`;
+    return `M${[[-half, half], [half, half], [half, -half], [-half, -half]].map(([dx, dz]) => project(cx + dx, cz + dz, around)).join("L")}Z`;
   })).join("");
 }
 
 const drawing = (name, path) => `<svg class="${name}" viewBox="0 0 1000 1000"><path d="${path}"/></svg>`;
 const MOVING = Object.entries(PARTS).map(([name, part]) => drawing(name, outline(part))).join("");
-const OUTLINES = Object.fromEntries(Object.entries(FACES).map(([name, parts]) => [name, parts.map(outline)]));
+const OUTLINES = Object.fromEntries(Object.entries(FACES).map(([name, parts]) => [name, parts.map((part) => outline(part))]));
+
+let worn = ""; // drawings of what the orb has on
+
+/** Puts something on the orb: `parts` as above, each with its colour first, on its face or `around` it. */
+export function dress({ parts, around = false }) {
+  worn = parts.map(([color, ...part]) => `<svg class="worn" viewBox="0 0 1000 1000" style="--color:${color}"><path d="${outline(part, around)}"/></svg>`).join("");
+  for (const face of document.querySelectorAll(".face")) {
+    face.querySelectorAll(".worn").forEach((old) => old.remove());
+    face.insertAdjacentHTML("afterbegin", worn);
+  }
+}
 
 const known = (face) => (Object.hasOwn(FACES, face) ? face : "calm");
 
@@ -80,7 +91,7 @@ const known = (face) => (Object.hasOwn(FACES, face) ? face : "calm");
  */
 export function stage(mood = "idle", face = "calm") {
   const [eyes, mouth] = OUTLINES[known(face)];
-  return `<div class="stage ${mood} ${known(face)}" id="stage" aria-hidden="true"><div class="orb"><img src="orb-dawn.webp" alt="" decoding="sync"><div class="face">${drawing("eyes open", eyes)}${drawing("mouth rest", mouth)}${MOVING}</div></div></div>`;
+  return `<div class="stage ${mood} ${known(face)}" id="stage" aria-hidden="true"><div class="orb"><img src="orb-dawn.webp" alt="" decoding="sync"><div class="face">${worn}${drawing("eyes open", eyes)}${drawing("mouth rest", mouth)}${MOVING}</div></div></div>`;
 }
 
 /** Changes a stage that is on screen, without restarting its animations. */

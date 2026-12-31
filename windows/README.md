@@ -36,7 +36,7 @@ due, a mistake that is due, the next lesson, and talking for the rest of your mi
 anew each day. Anything finished, however short, keeps the days in a row; the minutes are a goal, not a
 condition. A pause of more than two minutes does not count.
 
-Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
+Learn holds the lessons, the situations and the stories. Lessons is a map. Pull it sideways with the mouse, or turn the wheel. The path in the middle has eight lessons for each level from A0 to B2, and
 each lesson opens the next. Everything below your level is open from the start. The topics you
 like branch off from the path, once in each level, and you can leave them out. A lesson takes about ten minutes:
 
@@ -48,15 +48,40 @@ like branch off from the path, once in each level, and you can leave them out. A
 
 The phrases become cards that return the next day. In Review a card shows the English, and you say it
 aloud. The card then turns over, shows whether you were right and what was heard. After a mistake,
-or if you did not know it, the card comes back in the same review. If you were right and Orby misheard,
-say so below the card.
+or if you did not know it, the card comes back in the same review. A word on its own is easily misheard, so
+Orby listens a second time for the word it expects. If it is still not sure, it asks you once to say it
+again, which does not count as a mistake. If you were right and Orby misheard, say so below the answer.
+
+Report this phrase, in lessons and in Review, sets a phrase aside that seems wrong. Settings lists the
+reported ones, copies the list and puts them back. Nothing is sent.
 
 Situations shows one at a time, all open from the start. The arrows on the screen or the keyboard, or the
 names along the bottom, choose another. Start begins it.
 
+Stories holds 60 short stories in each language, one for every topic at each level from A0 to B2, those on
+your topics first. They come with the app and were written ahead, not made up by the language model.
+A story lasts from half a minute to about two and a half, and takes three steps:
+
+1. Listen, with the text hidden.
+2. Read along, with the sentence being spoken marked. Click a sentence to hear the story from there.
+   Chinese shows the pinyin, and the English can be hidden.
+3. Tell it in your own words. Orby keeps listening while you pause, and asks a question if you are stuck or
+   press Help me.
+
+Then you see which of the five parts you told and what to put right. Five words are offered as cards for
+the next day; take away the ones you know. Three parts are enough for the story to count as told.
+
+Sparks are the app's own money. Nothing in Orbish costs real money. Right answers, finished lessons, stories you tell, situations whose
+aim you reach and your daily minutes earn them, and a mistake never costs any. The shop, below the days in a
+row, sells looks for Orby: colours for its light and its face, and things to wear. Choose one to see it on
+Orby before you buy it. The first look is always yours. The light you choose also colours the lesson map, the
+answer side of the cards and the progress of the day.
+
 In a conversation the screen holds the tutor's latest sentence. If yours had a mistake, it stands
 above, with the wrong words struck out and the right ones beside them. Earlier lines brings back
-the rest, and Type instead opens a box for writing.
+the rest, and Type instead opens a box for writing. Say it lets you repeat the tutor's sentence, and shows which
+words were understood; it does not count as your answer. Hear me plays your own voice. Recordings stay in
+memory and are gone when the conversation ends.
 
 Random encounter, among the situations, makes up an everyday one to act out: who you
 meet, what has happened and what to achieve. Another one makes up the next.
@@ -129,12 +154,20 @@ None of these studies tested Orbish itself, and the number of lessons and minute
 
 - The level test looks at up to fifteen short sentences that you say. It does not measure listening, reading or
   a longer conversation.
-- The phrases of the forty lessons on the path were written with care but not checked by native speakers. Those of the topics are
-  written by the language model on your PC.
+- The phrases of the forty lessons on the path were not checked by native speakers. All 600 were compared with
+  12 million sentences from subtitles, talks, chats and [Tatoeba](https://tatoeba.org), most of them by native speakers:
+  159 have three words in a row that never occur there. Those were read again, and five phrases were corrected. The
+  phrases of the topics are written by the language model on your PC.
 - A model of this size misses some mistakes and sometimes explains one badly. Treat a
   correction as good advice, not as a rule book.
-- Very short words, above all of one syllable, are sometimes misheard: of 38 short words and phrases spoken by the
-  tutors' voices, 28 were recognized. One of the misses, a French ending that sounds the same, is now accepted.
+- Single words are sometimes misheard. In a test with four synthetic voices, the second look for the expected word raised
+  the Italian ones that were accepted from 68 to 76 of 92, and the French ones from 36 to 49 of 84. Of the rest, most are
+  asked for again. Of 163 wrong words that were not already misheard as the expected one, it accepted 3. The limits were
+  chosen on the same recordings, so expect somewhat less. In 679 words cut out of sentences by native speakers, which are
+  far harder to hear, it accepted 4% of the wrong words that looked most alike.
+- The second look is for single words only. In phrases it hid wrong endings and articles, so they are judged by what was heard.
+- Short Chinese words are only ever asked for again, never accepted on a second look. The recognizer often adds a
+  syllable to them, at least with the synthetic voice.
 - Say it again shows which words were recognized. It is not a pronunciation score, and a
   Mandarin tone error can go unnoticed when context gives the word away.
 - Orbish draws your tones but does not say whether they are right. A judge was tried: a small
@@ -165,7 +198,7 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
   `stage.js` (the orb and its faces), `course.js` (what the lessons teach), `lessons.js` (what is
   open, how a lesson runs, and the level test), `tree.js` (the map), `plan.js` (the plan of the day), `encounters.js` (what random encounters are made of and
   who returns), `drill.js` (the
-  practice of a mistake).
+  practice of a mistake), `shop.js` (the sparks: what earns them, and what they buy).
   `orb-dawn.webp` was rendered beforehand, so that the orb takes almost nothing from the
   graphics card, which the language model needs.
   `glass.js` moves its light and outline with a small shader, and `sounds.js` makes the

@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as store from "../web/store.js";
-import { COURSE, COURSE_LEVELS, TOPICS } from "../web/course.js";
-import { advance, allLessons, answered, earlierPhrases, findLesson, gradeTest, lessonState, newRun, newTest, nextLesson, opener, question, shown, step, usable } from "../web/lessons.js";
+import { CORRECTED, COURSE, COURSE_LEVELS, TOPICS } from "../web/course.js";
+import { advance, allLessons, answered, drop, earlierPhrases, findLesson, gradeTest, lessonState, misheard, newRun, newTest, nextLesson, opener, question, shown, step, usable } from "../web/lessons.js";
 import { makePlan, newClock, planText, tick, touch } from "../web/plan.js";
 import { layout, treeView } from "../web/tree.js";
 import { systemPrompt } from "../web/tutor.js";
 
-const learner = (more) => ({ level: "A1", lessonLevel: null, lessons: {}, cards: [], mistakes: [], sessions: [], facts: [], focus: "", goal: "", ...more });
+const learner = (more) => ({ level: "A1", lessonLevel: null, lessons: {}, cards: [], reported: [], mistakes: [], sessions: [], facts: [], focus: "", goal: "", ...more });
 const states = (target, topics = []) => Object.fromEntries(allLessons(topics).map((l) => [l.id, lessonState(target, l)]));
 
 test("the course is complete in every language", () => {
@@ -171,4 +171,45 @@ test("the tutor knows the phrases of the lesson, and the interests when talking 
   assert.match(lesson, /just learned these phrases: Ciao\./);
   assert.doesNotMatch(lesson, /articles|music/);
   assert.match(systemPrompt("it", me, { id: "free", goal: "g" }), /interested in: music/);
+});
+
+test("a phrase that was misheard counts as right, and does not come back", () => {
+  const run = newRun([{ english: "tea", answer: "tè" }, { english: "yes", answer: "sì" }], [], () => 0);
+  advance(run);
+  advance(run);
+  shown(run);
+  assert.equal(run.queue.length, 5);
+  misheard(run);
+  assert.equal(run.queue.length, 4);
+  assert.equal(run.verdict.right, true);
+  assert.equal(run.first, 1);
+});
+
+test("a reported phrase leaves the lesson and rests until it is put back", () => {
+  const phrases = ["uno", "due", "tre"].map((answer) => ({ english: answer, answer }));
+  const run = newRun(phrases);
+  drop(run, phrases[0]);
+  assert.equal(run.queue.length, 4);
+  assert.equal(run.asked, 2);
+  assert.equal(step(run).phrase, phrases[1]);
+
+  const me = learner({ cards: [{ front: "uno", back: "one", due: 0 }], lessons: { "A0-topic-art": { learned: 1, phrases: [phrases[0]] } } });
+  store.report(me, me.cards[0]);
+  store.report(me, me.cards[0]);
+  assert.equal(me.reported.length, 1);
+  assert.equal(store.dueCards(me).length, 0);
+  assert.deepEqual(earlierPhrases(me, "it", ""), []);
+  store.putBack(me, "uno");
+  assert.equal(store.dueCards(me).length, 1);
+});
+
+test("a card made from a wrong phrase of the course is put right, and keeps its progress", () => {
+  const phrases = COURSE.flatMap((l) => Object.values(l.phrases).flat());
+  for (const [old, { front, pinyin }] of Object.entries(CORRECTED)) {
+    assert.ok(!phrases.some((p) => p.answer === old), old);
+    assert.ok(phrases.some((p) => p.answer === front && p.pinyin === pinyin), front);
+  }
+  global.fetch = async () => ({ ok: true });
+  store.importData(JSON.stringify({ version: 1, languages: { fr: { cards: [{ front: "Je suis allergique aux noix.", back: "I am allergic to nuts.", streak: 3, due: 5 }] } } }));
+  assert.deepEqual(store.state.languages.fr.cards, [{ front: "Je suis allergique aux fruits à coque.", back: "I am allergic to nuts.", streak: 3, due: 5 }]);
 });

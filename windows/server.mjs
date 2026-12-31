@@ -15,7 +15,7 @@ import { placement } from "./placement.mjs";
 import * as tones from "./tones.mjs";
 import * as voices from "./voices.mjs";
 
-const VERSION = "0.18.1";
+const VERSION = "0.22.0";
 const PORT = 47813;
 const PAGE = `http://localhost:${PORT}`;
 const OLLAMA = "http://127.0.0.1:11434";
@@ -50,6 +50,7 @@ const routes = {
   "POST /hearing": downloadHearing,
   "POST /hear": hear,
   "POST /speak": speak,
+  "POST /matches": matches,
   "POST /tones": compareTones,
   "GET /pinyin": (request, response) => answer(response, 200, tones.reading(new URL(request.url, PAGE).searchParams.get("text") ?? "")),
 };
@@ -177,13 +178,28 @@ async function speak(request, response) {
   else answer(response, 204);
 }
 
-/** Writes down a recording, in the language that the address names. An empty one only loads the recognizer. */
-async function hear(request, response) {
+/** The recording in a request and what its address says, or undefined once the request has been refused. */
+async function readRecording(request, response) {
   const recording = await readBody(request, MAX_RECORDING);
   if (!recording) return answer(response, 413, "too long");
-  const language = new URL(request.url, PAGE).searchParams.get("language");
+  const { language, ...rest } = Object.fromEntries(new URL(request.url, PAGE).searchParams);
   if (!hearing.knows(language) || hearing.states()[language] !== "ready") return answer(response, 404, "not downloaded");
-  json(response, await hearing.hear(recording, language));
+  return { recording, language, ...rest };
+}
+
+/** Writes down a recording. An empty one only loads the recognizer. `expecting` is set for the answers of exercises. */
+async function hear(request, response) {
+  const ask = await readRecording(request, response);
+  if (ask) json(response, await hearing.hear(ask.recording, ask.language, "expecting" in ask));
+}
+
+/** Says whether a recording can be the expected word: "yes", "maybe" or "no". */
+async function matches(request, response) {
+  const ask = await readRecording(request, response);
+  if (!ask) return;
+  const { recording, language, expected = "" } = ask;
+  if (language !== "zh") return answer(response, 200, await hearing.matches(recording, language, expected));
+  answer(response, 200, tones.mayBe((await hearing.hear(recording, language)).text, expected) ? "maybe" : "no");
 }
 
 /** Compares the tones in a recording with those of the Chinese sentence in the address. */
