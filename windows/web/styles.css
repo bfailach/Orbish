@@ -380,6 +380,8 @@ label.check{display:flex;align-items:center;gap:12px;min-height:44px}
 
 @media(min-width:861px) and (max-width:1340px){
   .bar .left,.bar .right,.languages,.tabs{gap:20px}
+  .bar .right:has(>button){gap:6px}
+  .bar .right>button{padding:0 13px}
 }
 @media(max-width:1000px){
   .bar{gap:16px;padding:0 24px}
