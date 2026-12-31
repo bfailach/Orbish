@@ -24,7 +24,8 @@ The first start adds Orbish to the Start menu. No browser is needed. To remove O
 its folder and its entry in the Start menu.
 
 Press the space bar or the microphone button to speak. Close the window to finish: that
-also frees the graphics card. Ctrl with + and - changes the size of the text, and F11 fills the screen.
+also frees the graphics card. A conversation is saved after every answer, so closing the window
+during one does not lose it: its recap waits on the first screen. Ctrl with + and - changes the size of the text, and F11 fills the screen.
 
 The first start asks for a language, what you like, how many minutes you want to learn each day, and
 your level. If you are not sure of the level, the test asks for short sentences that get harder
@@ -131,8 +132,10 @@ Settings switches the sounds and the movement off.
 Nothing you say or write does, nor what the tutors answer. The internet is only used to download
 the language model, the voices and the recognizers.
 
-Learning data is in `%APPDATA%\Orbish\data.json`. Orbish accepts connections only from
-this PC.
+Learning data is in `%APPDATA%\Orbish\data.json`. The folder `copies` beside it keeps the data
+of the last seven days on which you used Orbish. In Settings you can go back to a copy, or save a
+backup file, which belongs on another disk. If the data is ever damaged, Orbish offers the copies when
+it starts. Orbish accepts connections only from this PC.
 
 ## What the method rests on
 
@@ -185,6 +188,7 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
 
 - `main.mjs` opens the window, adds the entry in the Start menu, and starts and ends the server.
 - `server.mjs` is the server that only this PC can reach. It runs in a process of its own.
+- `copies.mjs` writes the learning data safely, and keeps the copies.
 - `folders.mjs` says where Orbish keeps its files.
 - `voices.mjs` and `unpack.mjs` download Orby's voices and speak with them.
 - `hearing.mjs` recognizes speech, and `silero_vad.onnx` tells it where speech begins and ends.

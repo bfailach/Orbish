@@ -2,7 +2,10 @@
 
 import { sameWords } from "./compare.js";
 import { CORRECTED } from "./course.js";
+import { localDay } from "./days.js";
 import { LANGUAGES } from "./languages.js";
+
+export { localDay };
 
 const DAY = 86_400_000;
 // Days until a card returns, by how many times in a row it was known.
@@ -26,7 +29,8 @@ const emptyLanguage = () => ({
   storyLevel: null, // of the stories, if it was chosen
   stories: {}, // by id: { heard, told } as times
   sessions: [],
-  pending: null, // a finished conversation whose recap has not been written yet
+  ongoing: null, // the conversation in progress, in case Orbish is closed before it ends
+  unwritten: [], // finished conversations whose recaps have not been written yet, oldest first
 });
 
 const empty = () => ({
@@ -55,6 +59,10 @@ function merge(saved) {
   const state = { ...base, ...saved, languages: base.languages };
   for (const id of Object.keys(LANGUAGES)) {
     const mine = (state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] });
+    // Up to 0.22 only one conversation could wait for its recap.
+    const { pending } = mine;
+    delete mine.pending;
+    if (pending) mine.unwritten = [...mine.unwritten, pending];
     // Cards made from a phrase of the course that was wrong take over the right one.
     mine.cards = mine.cards.map((c) => (Object.hasOwn(CORRECTED, c.front) ? { ...c, ...CORRECTED[c.front] } : c));
   }
@@ -74,38 +82,71 @@ export const whenSaveFails = (handler) => (onSaveError = handler);
 
 let saving = Promise.resolve();
 
-/** Saves in order, so an older state never replaces a newer one. */
+/** Saves in order, so an older state never replaces a newer one. Resolves to whether it worked. A failure is also told. */
 export function save() {
   const body = JSON.stringify(state);
-  saving = saving
+  return (saving = saving
     .then(() => fetch("/data", { method: "PUT", headers: { "x-orbish": "1" }, body }))
     .then((response) => {
       if (!response.ok) throw new Error(`saving failed: ${response.status}`);
+      return true;
     })
     .catch((error) => {
       console.warn(error);
       onSaveError();
-    });
+      return false;
+    }));
 }
+
 export const lang = () => state.languages[state.current];
 
 export const exportData = () => JSON.stringify(state);
 
-export function importData(text) {
+function parse(text) {
   const data = JSON.parse(text);
   if (data?.version !== 1 || !data.languages) throw new Error("not an Orbish backup");
-  state = merge(data);
-  save();
+  return merge(data);
+}
+
+export function importData(text) {
+  state = parse(text);
+  return save();
 }
 
 export function reset() {
   state = empty();
-  save();
+  return save();
 }
 
-export function localDay(time = Date.now()) {
-  const d = new Date(time);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// ---- Copies ----------------------------------------------------------------------
+
+async function askCopies(path, method = "GET") {
+  await saving;
+  const response = await fetch(path, { method, headers: { "x-orbish": "1" } });
+  if (!response.ok) throw new Error(`the copies failed: ${response.status}`);
+  return response;
+}
+
+/** The copies that Orbish keeps by itself, newest first: { name, day }. */
+export const copies = async () => (await askCopies("/copies")).json();
+export const readCopy = async (name) => (await askCopies(`/copy?${new URLSearchParams({ name })}`)).text();
+
+/** Puts a backup in the place of the data, which is kept among the copies. Rejects, and changes nothing, if it is no backup or that fails. */
+export async function restore(text) {
+  parse(text);
+  await askCopies("/copies", "POST");
+  return importData(text);
+}
+
+/** Starts anew. What was there is kept among the copies. */
+export async function startAnew() {
+  await askCopies("/copies", "POST");
+  return reset();
+}
+
+/** Erases everything, the copies too. */
+export async function erase() {
+  if (await reset()) await askCopies("/copies", "DELETE");
 }
 
 /** Midnight at the start of the local day, `days` from now. */

@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +50,18 @@ assert.equal(await media({ audio: true }), 1);
 assert.equal(await media({ video: true }), "NotAllowedError");
 await page.evaluate(() => navigator.clipboard.writeText("copied"));
 assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "copied");
+
+// A backup becomes a file.
+const backup = join(home, "backup.json");
+await app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_, item) => item.setSavePath(path)), backup);
+await page.evaluate(async () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([(await import("/store.js")).exportData()], { type: "application/json" }));
+  link.download = "backup.json";
+  link.click();
+});
+for (let i = 0; i < 50 && !existsSync(backup); i++) await page.waitForTimeout(100);
+assert.equal(JSON.parse(readFileSync(backup, "utf8")).version, 1);
 
 // A second start shows the window that is there.
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].minimize());
