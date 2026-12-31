@@ -29,7 +29,7 @@ rm "$root/resources/default_app.asar"
 find "$root/locales" -name '*.pak' ! -name en-US.pak -delete
 
 mkdir "$app"
-cp -r main.mjs server.mjs folders.mjs voices.mjs hearing.mjs tones.mjs silero_vad.onnx unpack.mjs placement.mjs icon.ico web package.json package-lock.json "$app/"
+cp -r main.mjs server.mjs copies.mjs folders.mjs voices.mjs hearing.mjs tones.mjs silero_vad.onnx unpack.mjs placement.mjs icon.ico web package.json package-lock.json "$app/"
 (cd "$app" && npm ci --silent --omit=dev --os=win32 --cpu=x64)
 find "$app/node_modules" -type d -empty -delete
 sed 's/$/\r/' README.md > "$root/README.txt"

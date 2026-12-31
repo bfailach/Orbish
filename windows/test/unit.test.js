@@ -182,6 +182,16 @@ test("what was heard may be written without accents, and Mandarin in pinyin", ()
   assert.deepEqual(missed("去旅行", "Qù lǚxíng", "qu luxing", "zh"), []);
 });
 
+test("a recap that waited in an older version still waits", () => {
+  const before = store.exportData();
+  store.importData(JSON.stringify({ version: 1, languages: { fr: { pending: { at: 5, sceneId: "order", turns: [] } } } }));
+  assert.deepEqual(store.state.languages.fr.unwritten, [{ at: 5, sceneId: "order", turns: [] }]);
+  assert.deepEqual(store.state.languages.it.unwritten, []);
+  store.importData(store.exportData());
+  assert.equal(store.state.languages.fr.unwritten.length, 1);
+  store.importData(before);
+});
+
 test("a damaged backup changes nothing", () => {
   const before = store.exportData();
   assert.throws(() => store.importData("{}"));
