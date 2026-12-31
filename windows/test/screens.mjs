@@ -155,7 +155,16 @@ page.on("pageerror", (e) => problems.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/500|speaking failed|listening failed|reading the tones failed/.test(m.text()) && problems.push(m.text()));
 // Every picture and font must arrive.
 page.on("response", (r) => r.status() === 404 && problems.push(r.url()));
-const shot = (name, p = page) => p.screenshot({ path: `${out}/${name}.png` });
+const shot = async (name, p = page) => {
+  // On every screen the microphone is in the middle, and nothing reaches beyond the window.
+  const { mic, over } = await p.evaluate(() => {
+    const box = document.querySelector(".mic")?.getBoundingClientRect();
+    return { mic: box && Math.abs(box.left + box.width / 2 - innerWidth / 2), over: document.documentElement.scrollWidth - innerWidth };
+  });
+  assert.ok(!(mic > 2), `${name}: the microphone is ${mic} pixels off the middle`);
+  assert.ok(over <= 0, `${name}: ${over} pixels too wide`);
+  return p.screenshot({ path: `${out}/${name}.png` });
+};
 const tap = (name) => page.click(`[data-do="${name}"]`);
 /** Chooses a situation on the first screen and starts it. */
 const begin = async (id, p = page) => {
