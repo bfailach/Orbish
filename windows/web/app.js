@@ -151,7 +151,17 @@ const nav = (left = languageBar()) => {
     + (learning ? `<nav class="parts" aria-label="Learn">${Object.entries(PARTS).map(([id, label]) => tab(id, label)).join("")}</nav>` : "");
 };
 
-const back = (to = "home") => header(`<button data-do="go" data-arg="${to}">Back</button>`);
+/** The top while something is under way: what it is at the left, and the way out at the right. */
+const under = (name, buttons) => header(`<span class="where">${flag(store.state.current)}${name}</span>`, buttons);
+const leave = (to = "home") => `<button data-do="go" data-arg="${to}">Leave</button>`;
+
+/** The keys at the bottom: help at the left, the microphone in the middle, and the way on at the right. */
+const keys = (left, middle, right) => `<div class="keys"><div class="left">${left}</div>${middle || "<span></span>"}<div class="right">${right}</div></div>`;
+
+const micKey = (what, on, off = false) => (canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="${what}" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${off ? "disabled" : ""}>${MIC}</button>` : "");
+
+/** A card or an exercise: what it says, and below it the keys. */
+const task = (text, controls) => `<div class="text">${text}</div><div class="controls">${controls}</div>`;
 
 const isSlow = () => engine?.loaded && engine.layers && engine.layers[0] < engine.layers[1];
 const placed = () => `${engine.layers[0]} of the language model's ${engine.layers[1]} layers`;
@@ -287,8 +297,7 @@ function storyOffer(story) {
 
 /** Colours and things to wear. Whatever is chosen is shown on the orb at once, and paid for only with Buy. */
 function shopScreen() {
-  return `${nav()}<div class="shop">${stage("idle", "happy")}<div class="goods">
-    <div class="stack"><h1>Shop</h1><p><b id="sparks">${store.state.sparks}</b> ${money(store.state.sparks).split(" ")[1]} to spend. Only learning earns them.</p></div>
+  return `${nav()}<div class="shop"><div class="head"><h1>Shop</h1><p><b id="sparks">${store.state.sparks}</b> ${money(store.state.sparks).split(" ")[1]} to spend. Only learning earns them.</p></div>${stage("idle", "happy")}<div class="goods">
     ${Object.entries(KINDS).map(([kind, title]) => `<div class="stack"><h2>${title}</h2><div class="items ${kind}" role="group" aria-label="${title}">${itemsOf(kind).map(good).join("")}</div></div>`).join("")}
     <div class="till" id="till">${till()}</div></div></div>`;
 }
@@ -340,7 +349,7 @@ function lessonsScreen() {
   const p = store.lang();
   chosen ??= nextLesson(p, store.state.topics)?.id ?? COURSE[0].id;
   if (!allLessons(store.state.topics).some((l) => l.id === chosen)) chosen = COURSE[0].id;
-  return `${nav()}<div class="lessons"><h1 class="unseen">Lessons</h1><div class="field" id="map" tabindex="-1">${treeView(p, store.state.topics, chosen)}</div><aside id="lesson">${lessonPanel()}</aside></div>`;
+  return `${nav()}<div class="lessons"><h1 class="unseen">Lessons</h1><div class="field" id="map" tabindex="-1">${treeView(p, store.state.topics, chosen)}</div><aside id="lesson" class="pane">${lessonPanel()}</aside></div>`;
 }
 
 function lessonPanel() {
@@ -358,7 +367,7 @@ function lessonPanel() {
 }
 
 function quizScreen() {
-  return `${header(`<button data-do="go" data-arg="${quiz.from}">Leave</button>`, `<span class="soft">${quiz.kind === "test" ? `${current().name} level test` : esc(quiz.lesson.title)}</span>`)}<div class="card-page">${stage(quiz.mood, quiz.face)}<div class="body" id="quiz">${quiz.kind === "test" ? testing() : learning()}</div></div>`;
+  return `${under(quiz.kind === "test" ? `${current().name} level test` : esc(quiz.lesson.title), leave(quiz.from))}<div class="card-page">${stage(quiz.mood, quiz.face)}<div class="body" id="quiz">${quiz.kind === "test" ? testing() : learning()}</div></div>`;
 }
 
 function testing() {
@@ -366,8 +375,8 @@ function testing() {
   if (test.result) return `<h1>${test.result}</h1><p>${LEVELS[test.result]}. ${test.result === COURSE[0].level ? "You begin with the first lesson." : "The lessons below it will be open."} This rests on ${test.asked} short sentences, so choose another level if it feels wrong.</p>
     ${choices("startAt", Object.keys(LEVELS).map((id) => [id, id]), [welcome.level ?? test.result])}
     <div class="row"><button class="primary" id="next" data-do="acceptLevel">Start at ${welcome.level ?? test.result}</button></div>`;
-  return `<div class="stack"><p class="tag">Say in ${current().name}. Sentence ${test.asked + 1}</p><h1 class="ask">${esc(question(test).english)}</h1></div>
-    ${answering(quiz, "sayQuiz", "quiz")}<button class="link" data-do="pass" ${quiz.mood === "thinking" ? "disabled" : ""}>I don't know</button>`;
+  return task(`<div class="stack"><p class="tag">Say in ${current().name}. Sentence ${test.asked + 1}</p><h1 class="ask">${esc(question(test).english)}</h1></div>`,
+    answering(quiz, "sayQuiz", "quiz", skip("pass", "I don't know", quiz)));
 }
 
 function learning() {
@@ -383,23 +392,29 @@ function learning() {
   if (kind === "learn") {
     const count = run.queue.filter((x) => x.kind === "learn").length;
     const on = mood === "listening";
-    return `<p class="tag">New phrase ${run.at + 1} of ${count}. Listen, then say it.</p>
+    return task(`<p class="tag">New phrase ${run.at + 1} of ${count}. Listen, then say it.</p>
       <div class="stack"><p class="ask" lang="${speech}">${quiz.units ? marked(quiz.units, store.state.current === "zh") : esc(phrase.answer)}</p>${phrase.pinyin ? `<p class="pinyin">${esc(phrase.pinyin)}</p>` : ""}<p class="soft">${esc(phrase.english)}</p></div>
-      <p class="live" id="live">${esc(on ? quiz.partial || "Listening" : quiz.units ? (quiz.units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : "")}</p>
-      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayQuiz" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space">${MIC}</button>` : ""}<button class="primary" id="next" data-do="quizOn">Next</button></div><div class="links">${REPORT}</div>`;
+      <div class="links">${REPORT}</div>`, `<p class="live" id="live">${esc(on ? quiz.partial || "Listening" : quiz.units ? (quiz.units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : "")}</p>
+      ${keys(`<button data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}`, micKey("sayQuiz", on), onward("quizOn"))}`);
   }
   const left = run.queue.length - run.at;
-  return `<p class="soft">From memory, ${left} to go</p>
-    <div class="stack"><p class="tag">Say in ${name}</p><h1 class="ask">${esc(phrase.english)}</h1></div>
-    ${run.verdict ? `<div class="fix">${run.verdict.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${run.verdict.right || !quiz.said ? esc(run.verdict.better) : amended(quiz.said, run.verdict.better)}</p>
+  const asked = `<p class="soft">From memory, ${left} to go</p>
+    <div class="stack"><p class="tag">Say in ${name}</p><h1 class="ask">${esc(phrase.english)}</h1></div>`;
+  if (!run.verdict) return task(`${asked}${run.hint ? `<div class="fix"><p class="better" lang="${speech}">${blur(run.hint.said, run.hint.better)}</p><p class="soft">${tryAgain(run.hint)}</p></div>` : ""}`,
+    answering(quiz, "sayQuiz", "quiz", skip("pass", "Show me", quiz)));
+  return task(`${asked}<div class="fix">${run.verdict.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${run.verdict.right || !quiz.said ? esc(run.verdict.better) : amended(quiz.said, run.verdict.better)}</p>
         ${run.verdict.pinyin ? `<p class="pinyin">${esc(run.verdict.pinyin)}</p>` : ""}${run.verdict.why ? `<p>${esc(run.verdict.why)}</p>` : ""}${run.verdict.right ? "" : `<p class="soft">It comes back at the end.</p>`}</div>
-      <div class="row"><button class="quiet" data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}<button class="primary" id="next" data-do="quizOn">Next</button></div>
-      <div class="links">${!run.verdict.right && quiz.said && quiz.recording ? `<button data-do="misheardQuiz">I said it right, ${NAME} misheard</button>` : ""}${REPORT}</div>`
-      : `${run.hint ? `<div class="fix"><p class="better" lang="${speech}">${blur(run.hint.said, run.hint.better)}</p><p class="soft">${tryAgain(run.hint)}</p></div>` : ""}
-      ${answering(quiz, "sayQuiz", "quiz")}<button class="link" data-do="pass" ${mood === "thinking" ? "disabled" : ""}>Show me</button>`}`;
+      <div class="links">${!run.verdict.right && quiz.said && quiz.recording ? `<button data-do="misheardQuiz">I said it right, ${NAME} misheard</button>` : ""}${REPORT}</div>`,
+    keys(`<button data-do="hearPhrase">Hear it</button>${hearAnswer(quiz)}`, "", onward("quizOn")));
 }
 
-const REPORT = `<button class="soft" data-do="reportPhrase">Report this phrase</button>`;
+/** Moves on. The key Enter finds it by its id. */
+const onward = (what) => `<button class="primary" id="next" data-do="${what}">Next</button>`;
+
+/** Gives an answer up. */
+const skip = (what, label, d) => `<button data-do="${what}" ${d.mood === "thinking" ? "disabled" : ""}>${label}</button>`;
+
+const REPORT = `<button data-do="reportPhrase">Report this phrase</button>`;
 
 /** Points to the mistake without giving the answer away. */
 const tryAgain = ({ said, better }) => {
@@ -446,10 +461,10 @@ function stepOffer(way) {
 
 function encounterScreen() {
   const { busy, error, scene } = encounter;
-  if (busy) return `${back("situations")}${poster("Making up an encounter", stage("thinking"), `<p class="soft">Somewhere in ${current().place}.</p>`)}`;
-  if (error) return `${back("situations")}${poster("No encounter yet", stage("idle", "broken"), `<p class="problem">${esc(error)}</p><button class="primary" data-do="another">Try again</button>`)}`;
+  if (busy) return `${under("Random encounter", leave("situations"))}${poster("Making up an encounter", stage("thinking"), `<p class="soft">Somewhere in ${current().place}.</p>`)}`;
+  if (error) return `${under("Random encounter", leave("situations"))}${poster("No encounter yet", stage("idle", "broken"), `<p class="problem">${esc(error)}</p><button class="primary" data-do="another">Try again</button>`)}`;
   const last = scene.person.met.at(-1);
-  return `${back("situations")}${poster(scene.title, stage("idle", "curious"), `<div class="offer">
+  return `${under("Random encounter", leave("situations"))}${poster(scene.title, stage("idle", "curious"), `<div class="offer">
     <div class="due"><p><span class="tag">${last ? `You meet ${esc(scene.person.name)} again` : "Random encounter"}</span>${esc(scene.situation)}</p></div>
     <div class="start"><button class="primary" data-do="meet">${MIC}Start</button><button class="quiet" data-do="another">Another one</button></div>
     <div class="focus"><p><span class="tag">Your aim</span>${esc(scene.goal)}</p>${last ? `<p><span class="tag">Last time</span>${esc(toYou(last.memory))}</p>` : ""}</div></div>`)}`;
@@ -457,7 +472,7 @@ function encounterScreen() {
 
 function talkScreen() {
   return `<div class="talk" data-words="${amountOfWords()}" id="talk">
-    ${header(`<span class="where">${flag(store.state.current)}${esc(talk.scene.title)}</span>`, `<button data-do="history" id="history">${historyLabel()}</button><button data-do="hide">${talk.hide ? "Show" : "Hide"} text</button><button data-do="translations">${store.state.translations ? "Hide" : "Show"} English</button><button data-do="leave">End</button>`)}
+    ${under(esc(talk.scene.title), `<button data-do="history" id="history">${historyLabel()}</button><button data-do="hide">${talk.hide ? "Show" : "Hide"} text</button><button data-do="translations">${store.state.translations ? "Hide" : "Show"} English</button><button data-do="leave">End</button>`)}
     <div class="scene"><div class="aim" id="aim">${aim()}</div>${stage(talk.mood, talk.face)}<div class="hint" id="hint">${hint()}</div></div>
     <div class="lines" id="lines">${lines()}</div>
     <div class="controls" id="controls">${controls()}</div></div>`;
@@ -546,7 +561,7 @@ const READING = `<p class="small soft">Reading the tones</p>`;
 const ownTones = ({ recording, reading, tones }, index) =>
   `${reading ? READING : tones ? tonesView(tones, current().tutor) : ""}${recording ? `<div class="links">${hearMe(index)}${store.state.current === "zh" && !reading && !tones ? `<button data-do="tones" data-arg="${index}">Compare my tones</button>` : ""}</div>` : ""}`;
 
-const hearAnswer = ({ recording }) => (recording ? `<button class="quiet" data-do="hearMyAnswer">Hear me</button>` : "");
+const hearAnswer = ({ recording }) => (recording ? `<button data-do="hearMyAnswer">Hear me</button>` : "");
 const hearMe = (index) => `<button data-do="hearMe" data-arg="${index}">Hear me</button>`;
 
 /** What was said, with the words that the correction does not keep out of focus. */
@@ -591,9 +606,7 @@ function controls() {
   return `
     ${t.problem ? `<div class="row"><p class="problem">${esc(t.problem)}</p><button class="quiet" data-do="retry">Try again</button></div>` : ""}
     <p class="live ${on && t.partial ? "words" : ""}" id="live">${esc(status)}</p>
-    <div class="keys"><div class="left"><button data-do="hint" aria-expanded="${t.showHint}" ${t.lines.at(-1)?.hint && !busy ? "" : "disabled"}>Help me</button>${again(newest, newest < 0 || on ? "disabled" : "")}</div>
-      ${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="mic" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${off}>${MIC}</button>` : "<span></span>"}
-      <div class="right">${t.typing || !canListen() ? `<form class="type" data-submit="type"><input id="typed" name="typed" aria-label="Type your answer" placeholder="Type your answer" autocomplete="off" lang="${current().speech}" ${off}><button class="quiet" ${off}>Send</button></form>` : `<button data-do="typing">Type instead</button>`}</div></div>`;
+    ${keys(`<button data-do="hint" aria-expanded="${t.showHint}" ${t.lines.at(-1)?.hint && !busy ? "" : "disabled"}>Help me</button>${again(newest, newest < 0 || on ? "disabled" : "")}`, micKey("mic", on, busy), `${t.typing || !canListen() ? `<form class="type" data-submit="type"><input id="typed" name="typed" aria-label="Type your answer" placeholder="Type your answer" autocomplete="off" lang="${current().speech}" ${off}><button class="quiet" ${off}>Send</button></form>` : `<button data-do="typing">Type instead</button>`}`)}`;
 }
 
 // ---- Stories -----------------------------------------------------------------
@@ -604,7 +617,7 @@ function storyScreen() {
   const t = telling;
   if (t.step === "after") return afterStory();
   return `<div class="talk story" data-words="${t.step === "listen" ? "some" : "more"}" id="talk">
-    ${header(`<span class="where">${flag(store.state.current)}<span lang="${current().speech}">${esc(t.story.title)}</span></span>`, `${t.step === "read" ? `<button data-do="translations">${store.state.translations ? "Hide" : "Show"} English</button>` : ""}<button data-do="go" data-arg="stories">Leave</button>`)}
+    ${under(`<span lang="${current().speech}">${esc(t.story.title)}</span>`, `${t.step === "read" ? `<button data-do="translations">${store.state.translations ? "Hide" : "Show"} English</button>` : ""}${leave("stories")}`)}
     <div class="scene"><ol class="steps" id="steps">${storySteps()}</ol>${stage(t.mood, t.face)}<div class="hint"></div></div>
     <div class="lines" id="lines">${storyLines()}</div>
     <div class="controls" id="controls">${storyControls()}</div></div>`;
@@ -650,9 +663,7 @@ function tellingControls() {
   const off = t.mood === "thinking" ? "disabled" : "";
   return `${t.problem ? `<p class="problem">${esc(t.problem)}</p>` : ""}
     <p class="live ${on && t.partial ? "words" : ""}" id="live">${esc(on ? t.partial || "Listening. Take your time." : off ? `${NAME} is thinking` : "")}</p>
-    <div class="keys"><div class="left"><button data-do="helpStory" ${off}>Help me</button></div>
-      ${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="tellStory" aria-label="${on ? "Stop listening" : "Speak"}" title="Space" ${off}>${MIC}</button>` : "<span></span>"}
-      <div class="right">${t.typing || !canListen() ? `<form class="type" data-submit="told"><input id="typed" name="typed" aria-label="Type the story, sentence by sentence" placeholder="Type a sentence" autocomplete="off" lang="${current().speech}"><button class="quiet">Add</button></form>` : `<button data-do="typeStory">Type instead</button>`}<button class="${t.said.length ? "primary" : "quiet"}" data-do="storyTold" ${t.said.length ? "" : "disabled"}>I'm finished</button></div></div>`;
+    ${keys(`<button data-do="helpStory" ${off}>Help me</button>`, canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="tellStory" aria-label="${on ? "Stop listening" : "Speak"}" title="Space" ${off}>${MIC}</button>` : "", `${t.typing || !canListen() ? `<form class="type" data-submit="told"><input id="typed" name="typed" aria-label="Type the story, sentence by sentence" placeholder="Type a sentence" autocomplete="off" lang="${current().speech}"><button class="quiet">Add</button></form>` : `<button data-do="typeStory">Type instead</button>`}<button class="${t.said.length ? "primary" : "quiet"}" data-do="storyTold" ${t.said.length ? "" : "disabled"}>I'm finished</button>`)}`;
 }
 
 const knownCard = (word) => store.lang().cards.some((c) => c.front === word.front);
@@ -663,7 +674,7 @@ function afterStory() {
   const { result, error } = t;
   const good = result && t.enough;
   const title = error ? "No answer yet" : !result ? "Listening back" : good ? "Well told" : "A good start";
-  return `${nav(`<span>${current().name}</span>`)}${poster(title, stage(result || error ? "idle" : "thinking", error ? "broken" : good ? "proud" : "calm"), `<div class="recap">${toldView()}${wordsView()}</div>
+  return `${nav(`<span class="where">${flag(store.state.current)}${current().name}</span>`)}${poster(title, stage(result || error ? "idle" : "thinking", error ? "broken" : good ? "proud" : "calm"), `<div class="recap">${toldView()}${wordsView()}</div>
     <div class="row">${result && !good ? `<button class="quiet" data-do="tellAgain">Tell it again</button>` : ""}<button class="primary" id="next" data-do="keepWords">${keepText()}</button></div>`)}`;
 }
 
@@ -674,33 +685,33 @@ function keepText() {
 
 function toldView() {
   const t = telling;
-  if (t.error) return `<div><h2>Your story</h2><p class="problem">${esc(t.error)}</p><button class="link" data-do="weighStory">Try again</button></div>`;
-  if (!t.result) return `<div><h2>Your story</h2><p class="soft">${NAME} is going over what you told.</p></div>`;
+  if (t.error) return `<div class="pane"><h2>Your story</h2><p class="problem">${esc(t.error)}</p><button class="link" data-do="weighStory">Try again</button></div>`;
+  if (!t.result) return `<div class="pane"><h2>Your story</h2><p class="soft">${NAME} is going over what you told.</p></div>`;
   const { told, went_well: well } = t.result;
   const missing = told.indexOf(false);
   const fixes = t.said.filter((x) => x.fix);
-  return `<div><h2>${told.filter(Boolean).length} of ${told.length} parts told</h2><p>${esc(well)}</p>${missing < 0 ? "" : `<p class="soft"><span class="tag">You left out</span>${esc(t.story.lines.filter((l) => l.part === missing).map((l) => l.english).join(" "))}</p>`}</div>
-    <div><h2>Put right</h2>${fixes.length ? `<ul>${fixes.map((x) => `<li><span class="amended" lang="${current().speech}">${amended(x.fix.said, x.fix.better)}</span>${x.fix.pinyin ? `<br><span class="pinyin">${esc(x.fix.pinyin)}</span>` : ""}<br><span class="soft">${esc(x.fix.why)}</span> <button class="link" data-do="hearTold" data-arg="${t.said.indexOf(x)}">Hear it</button></li>`).join("")}</ul>` : `<p class="soft">${t.unchecked ? "Your sentences could not all be checked." : "Nothing. Every sentence was right."}</p>`}</div>`;
+  return `<div class="pane"><h2>${told.filter(Boolean).length} of ${told.length} parts told</h2><p>${esc(well)}</p>${missing < 0 ? "" : `<p class="soft"><span class="tag">You left out</span>${esc(t.story.lines.filter((l) => l.part === missing).map((l) => l.english).join(" "))}</p>`}</div>
+    <div class="pane"><h2>Put right</h2>${fixes.length ? `<ul>${fixes.map((x) => `<li><span class="amended" lang="${current().speech}">${amended(x.fix.said, x.fix.better)}</span>${x.fix.pinyin ? `<br><span class="pinyin">${esc(x.fix.pinyin)}</span>` : ""}<br><span class="soft">${esc(x.fix.why)}</span> <button class="link" data-do="hearTold" data-arg="${t.said.indexOf(x)}">Hear it</button></li>`).join("")}</ul>` : `<p class="soft">${t.unchecked ? "Your sentences could not all be checked." : "Nothing. Every sentence was right."}</p>`}</div>`;
 }
 
-const wordsView = () => `<div><h2>New words</h2><p class="soft">Take away the ones you know. The rest return tomorrow in Review.</p>
+const wordsView = () => `<div class="pane"><h2>New words</h2><p class="soft">Take away the ones you know. The rest return tomorrow in Review.</p>
   <div class="keepers">${telling.story.words.map((w, i) => `<button data-do="keepWord" data-arg="${i}" aria-pressed="${telling.keeping.has(i)}" ${knownCard(w) ? "disabled" : ""}><b lang="${current().speech}">${esc(w.front)}</b>${w.pinyin ? ` <span class="pinyin">${esc(w.pinyin)}</span>` : ""} <span class="soft">${esc(w.back)}${knownCard(w) ? ", already a card" : ""}</span></button>`).join("")}</div></div>`;
 
 function recapScreen() {
   const r = recap.result;
-  const top = nav(`<span>${current().name}</span>`);
+  const top = nav(`<span class="where">${flag(store.state.current)}${current().name}</span>`);
   if (recap.busy) return `${top}${poster("Writing your recap", stage("thinking"), `<p class="soft">${current().tutor} is going over the conversation.</p>`)}`;
   if (recap.error) return `${top}${poster("No recap yet", stage("idle", "broken"), `<p class="problem">${esc(recap.error)}</p><div class="row"><button class="primary" data-do="finishRecap">Try again</button><button class="quiet" data-do="go" data-arg="home">Later</button></div>`)}`;
   const { lesson, passed, opened } = recap;
   return `${top}${poster(!lesson ? "Well said" : passed ? "Lesson complete" : "Almost there", stage("idle", lesson && !passed ? "calm" : "proud"), `${opened?.length ? `<p><span class="tag">Unlocked</span>${esc(opened.join(", "))}</p>` : lesson && !passed ? "<p>The aim was not reached yet, so the lesson stays open.</p>" : ""}<div class="recap">
-    <div><h2>Went well</h2><p>${esc(r.went_well)}</p><p class="soft">${esc(r.summary)}</p></div>
-    <div><h2>Next time</h2><p>${esc(r.next_focus)}</p>${r.memory ? `<p class="soft">What ${esc(recap.person.name)} will remember: ${esc(toYou(r.memory))}</p>` : ""}</div>
-    ${r.cards.length ? `<div><h2>New cards</h2><ul>${r.cards.map((c) => `<li><b lang="${current().speech}">${esc(c.front)}</b> ${c.pinyin ? `<span class="pinyin">${esc(c.pinyin)}</span>` : ""} <span class="soft">${esc(c.back)}</span></li>`).join("")}</ul></div>` : ""}</div>
+    <div class="pane"><h2>Went well</h2><p>${esc(r.went_well)}</p><p class="soft">${esc(r.summary)}</p></div>
+    <div class="pane"><h2>Next time</h2><p>${esc(r.next_focus)}</p>${r.memory ? `<p class="soft">What ${esc(recap.person.name)} will remember: ${esc(toYou(r.memory))}</p>` : ""}</div>
+    ${r.cards.length ? `<div class="pane"><h2>New cards</h2><ul>${r.cards.map((c) => `<li><b lang="${current().speech}">${esc(c.front)}</b> ${c.pinyin ? `<span class="pinyin">${esc(c.pinyin)}</span>` : ""} <span class="soft">${esc(c.back)}</span></li>`).join("")}</ul></div>` : ""}</div>
     <div class="row">${lesson && !passed ? `<button class="quiet" data-do="useLesson" data-arg="${lesson}">Try the situation again</button>` : ""}${lesson ? `<button class="primary" data-do="go" data-arg="lessons">To the lessons</button>` : `<button class="primary" data-do="go" data-arg="home">Done</button>`}</div>`)}`;
 }
 
 function practiseScreen() {
-  return `${back()}<div class="card-page">${stage(drill.mood, drill.face)}<div class="body" id="drill">${practising()}</div></div>`;
+  return `${under("Practice", leave())}<div class="card-page">${stage(drill.mood, drill.face)}<div class="body" id="drill">${practising()}</div></div>`;
 }
 
 function practising() {
@@ -711,29 +722,29 @@ function practising() {
   if (!item) return d.error
     ? `<h1>No exercises yet</h1><p class="problem">${esc(d.error)}</p><button class="primary" data-do="moreExercises">Try again</button>`
     : `<h1>Writing your exercises</h1><p class="soft">New sentences that need the same point.</p>`;
-  const task = item.english === undefined
+  const asked = item.english === undefined
     ? `<p class="tag">You said. Now say it right.</p><p class="ask" lang="${speech}">${blur(d.mistake.said, d.mistake.better)}</p>`
     : `<p class="tag">Say in ${current().name}</p><h1 class="ask">${esc(item.english)}</h1>`;
-  return `<p class="soft">${esc(d.mistake.pattern)}, <span>${d.written ? `${d.at + 1} of ${d.items.length}` : `sentence ${d.at + 1}`}</span></p>
-    ${d.verdict && item.english === undefined ? "" : `<div class="stack">${task}</div>`}${d.verdict ? verdict(d) : answering(d, "sayExercise", "exercise")}`;
+  const text = `<p class="soft">${esc(d.mistake.pattern)}, <span>${d.written ? `${d.at + 1} of ${d.items.length}` : `sentence ${d.at + 1}`}</span></p>
+    ${d.verdict && item.english === undefined ? "" : `<div class="stack">${asked}</div>`}`;
+  return d.verdict ? verdict(d, text) : task(text, answering(d, "sayExercise", "exercise"));
 }
 
-/** The microphone and the box for an answer. `say` and `submit` name what they do. */
-function answering(d, say, submit) {
+/** The microphone and the box for an answer. `say` and `submit` name what they do, `left` is what else can be done. */
+function answering(d, say, submit, left = "") {
   const on = d.mood === "listening";
   const busy = d.mood === "thinking";
   return `${d.problem ? `<p class="problem">${esc(d.problem)}</p>` : ""}${d.unsure && !on && !busy ? `<p>${UNSURE}</p>` : ""}
     <p class="live" id="live">${esc(on ? d.partial || "Listening" : busy ? "Checking" : "")}</p>
-    <div class="row">${canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="${say}" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${busy ? "disabled" : ""}>${MIC}</button>` : ""}
-      <form class="type" data-submit="${submit}"><input id="exercise" name="exercise" aria-label="Type your answer" placeholder="Or type it" autocomplete="off" lang="${current().speech}" value="${esc(d.said ?? "")}" ${busy ? "disabled" : ""}><button class="quiet" ${busy ? "disabled" : ""}>Check</button></form></div>`;
+    ${keys(left, micKey(say, on, busy), `<form class="type" data-submit="${submit}"><input id="exercise" name="exercise" aria-label="Type your answer" placeholder="Or type it" autocomplete="off" lang="${current().speech}" value="${esc(d.said ?? "")}" ${busy ? "disabled" : ""}><button class="quiet" ${busy ? "disabled" : ""}>Check</button></form>`)}`;
 }
 
-function verdict(d) {
+function verdict(d, text) {
   const { verdict: v, said } = d;
   const { speech } = current();
-  return `<div class="fix">${v.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${v.right ? esc(said) : amended(said, v.better)}</p>
-      ${v.pinyin ? `<p class="pinyin">${esc(v.pinyin)}</p>` : ""}${v.why ? `<p>${esc(v.why)}</p>` : ""}</div>
-    <div class="row"><button class="quiet" data-do="hearExercise">Hear it</button>${hearAnswer(d)}${v.right ? "" : `<button class="quiet" data-do="repeatExercise">Say it again</button>`}<button class="primary" id="next" data-do="nextExercise">Next</button></div>`;
+  return task(`${text}<div class="fix">${v.right ? `<p class="tag">Right</p>` : ""}<p class="better ask" lang="${speech}">${v.right ? esc(said) : amended(said, v.better)}</p>
+      ${v.pinyin ? `<p class="pinyin">${esc(v.pinyin)}</p>` : ""}${v.why ? `<p>${esc(v.why)}</p>` : ""}</div>`,
+    keys(`<button data-do="hearExercise">Hear it</button>${hearAnswer(d)}${v.right ? "" : `<button data-do="repeatExercise">Say it again</button>`}`, "", onward("nextExercise")));
 }
 
 function practised() {
@@ -781,31 +792,32 @@ function cardBack() {
 function cardControls() {
   const { verdict: v, mood, said, partial, problem, units } = review;
   const on = mood === "listening";
-  const mic = canListen() ? `<button class="mic ${on ? "on" : ""}" data-do="sayCard" aria-label="${on ? "Finish speaking" : "Speak"}" title="Space" ${mood === "thinking" ? "disabled" : ""}>${MIC}</button>` : "";
-  if (!v) return `${canListen() ? `${problem ? `<p class="problem">${esc(problem)}</p>` : ""}<p class="live" id="live">${esc(on ? partial || "Listening" : mood === "thinking" ? "Checking" : review.unsure ? UNSURE : "Say it aloud, and the card turns over")}</p><div class="row">${mic}</div>` : answering(review, "sayCard", "card")}
-    <button class="link soft" data-do="giveUpCard" ${mood === "thinking" ? "disabled" : ""}>I don't know</button>`;
+  const mic = micKey("sayCard", on, mood === "thinking");
+  const giveUp = skip("giveUpCard", "I don't know", review);
+  if (!v) return canListen()
+    ? task("", `${problem ? `<p class="problem">${esc(problem)}</p>` : ""}<p class="live" id="live">${esc(on ? partial || "Listening" : mood === "thinking" ? "Checking" : review.unsure ? UNSURE : "Say it aloud, and the card turns over")}</p>${keys(giveUp, mic, "")}`)
+    : task("", answering(review, "sayCard", "card", giveUp));
   const heard = units ? (units.every((u) => u.heard) ? "Every word was understood." : "Underlined parts were not recognized.") : v.right ? "" : "Now say it once yourself";
-  return `<p class="live" id="live">${esc(on ? partial || "Listening" : heard)}</p>
-    <div class="row"><button class="quiet" data-do="hearCard">Hear it</button>${hearAnswer(review)}${mic}<button class="primary" id="next" data-do="nextCard">Next</button></div>
-    <div class="links">${!v.right && said ? `<button class="soft" data-do="misheard">I said it right, ${NAME} misheard</button>` : ""}${REPORT}</div>`;
+  return task(`<div class="links">${!v.right && said ? `<button data-do="misheard">I said it right, ${NAME} misheard</button>` : ""}${REPORT}</div>`,
+    `<p class="live" id="live">${esc(on ? partial || "Listening" : heard)}</p>${keys(`<button data-do="hearCard">Hear it</button>${hearAnswer(review)}`, mic, onward("nextCard"))}`);
 }
 
 function progressScreen() {
   const p = store.lang();
   const days = store.streak();
-  return `${nav()}<div class="page"><div class="wide"><h1 class="unseen">${current().name}</h1>
+  return `${nav()}<div class="page"><div class="wide"><h1>Progress</h1>
     <div class="figures"><p><b>${days}</b>${days === 1 ? "day" : "days"} in a row</p><p><b>${store.minutesSince(p, 7)}</b>minutes this week</p><p><b>${p.cards.filter((c) => c.streak >= 3).length}</b>words settled</p>${stage("idle", days ? "proud" : "calm")}</div>
-    <div class="columns"><div><h2>Keeps going wrong</h2>${p.mistakes.length ? `<ul>${p.mistakes.map((m, i) => `<li><b>${esc(m.pattern)}</b><br><span class="amended">${amended(m.said, m.better)}</span><br>${m.passed ? `<span class="soft small">Passed ${m.passed} of ${store.PASSES} times</span><br>` : ""}<button class="link" data-do="practiseThis" data-arg="${i}">Practise this</button></li>`).join("")}</ul>` : `<p class="soft">No recurring mistakes recorded.</p>`}
+    <div class="columns"><div class="pane"><h2>Keeps going wrong</h2>${p.mistakes.length ? `<ul>${p.mistakes.map((m, i) => `<li><b>${esc(m.pattern)}</b><br><span class="amended">${amended(m.said, m.better)}</span><br>${m.passed ? `<span class="soft small">Passed ${m.passed} of ${store.PASSES} times</span><br>` : ""}<button class="link" data-do="practiseThis" data-arg="${i}">Practise this</button></li>`).join("")}</ul>` : `<p class="soft">No recurring mistakes recorded.</p>`}
       ${p.settled.length ? `<h2 class="later">Put right</h2><ul>${p.settled.slice(-10).reverse().map((m) => `<li><b>${esc(m.pattern)}</b> <span class="soft small">${store.localDay(m.at)}</span><br>${esc(m.better)}</li>`).join("")}</ul>` : ""}</div>
-    <div><h2>What ${current().tutor} remembers</h2>${p.facts.length ? `<ul>${p.facts.map((f, i) => `<li class="row"><span class="grow">${esc(f)}</span><button class="danger" data-do="forget" data-arg="${i}">Forget</button></li>`).join("")}</ul>` : `<p class="soft">Nothing yet.</p>`}</div>
-    <div><h2>People you have met</h2>${p.people.length ? `<ul>${p.people.map((who, i) => `<li><b>${esc(who.name)}</b>, ${esc(who.role)}<br><span class="soft">${esc(toYou(who.met.at(-1).memory))}</span><div class="row"><button class="link" data-do="meetAgain" data-arg="${i}">Meet again</button><button class="danger" data-do="forgetPerson" data-arg="${i}">Forget</button></div></li>`).join("")}</ul>` : `<p class="soft">Nobody yet. Random encounters bring them.</p>`}</div>
-    <div><h2>What you did</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(s.title)}</b> <span class="soft small">${store.localDay(s.at)}, ${Math.max(1, Math.round(s.minutes))} min</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">None yet.</p>`}</div></div></div></div>`;
+    <div class="pane"><h2>What ${current().tutor} remembers</h2>${p.facts.length ? `<ul>${p.facts.map((f, i) => `<li class="row"><span class="grow">${esc(f)}</span><button class="danger" data-do="forget" data-arg="${i}">Forget</button></li>`).join("")}</ul>` : `<p class="soft">Nothing yet.</p>`}</div>
+    <div class="pane"><h2>People you have met</h2>${p.people.length ? `<ul>${p.people.map((who, i) => `<li><b>${esc(who.name)}</b>, ${esc(who.role)}<br><span class="soft">${esc(toYou(who.met.at(-1).memory))}</span><div class="row"><button class="link" data-do="meetAgain" data-arg="${i}">Meet again</button><button class="danger" data-do="forgetPerson" data-arg="${i}">Forget</button></div></li>`).join("")}</ul>` : `<p class="soft">Nobody yet. Random encounters bring them.</p>`}</div>
+    <div class="pane"><h2>What you did</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(s.title)}</b> <span class="soft small">${store.localDay(s.at)}, ${Math.max(1, Math.round(s.minutes))} min</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">None yet.</p>`}</div></div></div></div>`;
 }
 
 function settingsScreen() {
   const s = store.state;
   const p = store.lang();
-  return `${nav()}<div class="page"><div class="wide"><h1>Settings</h1><div class="columns"><div class="stack">
+  return `${nav()}<div class="page"><div class="wide"><h1>Settings</h1><div class="columns"><div class="stack pane">
     <label>${current().name} level for free talking<select id="setLevel" data-change="level">${p.level ? "" : `<option value="" selected disabled>Not set</option>`}${levelOptions(p.level)}</select></label>
     <label>Why you are learning ${current().name}<input id="setGoal" data-change="goal" maxlength="200" value="${esc(p.goal)}"></label>
     <button class="quiet" data-do="welcomeAgain">Change topics, daily minutes and lesson level</button>
@@ -819,7 +831,7 @@ function settingsScreen() {
     ${ownVoices === "missing" ? `<button class="quiet" data-do="downloadVoices">Download ${NAME}'s own voices, ${VOICES_SIZE}</button>` : ""}
     ${lacksHearing() ? `<button class="quiet" data-do="downloadHearing">Download ${current().name} listening, ${HEARING_SIZE[store.state.current]}</button>` : ""}
     <label>Language model<select id="model" data-change="model">${Object.entries(MODELS).map(([id, m]) => `<option value="${id}" ${id === s.model ? "selected" : ""}>${m.name} · ${m.note}</option>`).join("")}</select></label>
-    </div><div class="stack">
+    </div><div class="stack pane">
     <div class="stack"><h2>Performance</h2><p id="engine">${performanceText()}</p>${pace ? `<p class="soft">${paceText()}</p>` : ""}
       <button class="quiet" data-do="report">Copy a performance report</button></div>
     ${reportedView()}<div class="stack"><h2>Your data</h2><p class="small soft">Everything stays on this PC: the language model, your conversations, your voice and your learning data. The internet is only used for downloads.</p>
