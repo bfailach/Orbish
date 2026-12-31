@@ -398,6 +398,24 @@ await shot("9-progress");
 await page.click('.tabs [data-arg="settings"]');
 await page.click('.languages [data-arg="it"]');
 assert.equal(await page.inputValue("#voice"), "Microsoft Elsa");
+// The lights behind the screens move, stay dim, and can be turned off.
+const glow = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(function look() {
+  const copy = document.createElement("canvas");
+  [copy.width, copy.height] = [56, 37];
+  const pen = copy.getContext("2d");
+  pen.drawImage(document.querySelector("#lights"), 0, 0, 56, 37);
+  const all = [...pen.getImageData(0, 0, 56, 37).data].filter((_, i) => i % 4 < 3);
+  Math.max(...all) ? done(all) : requestAnimationFrame(look);
+})));
+const early = await glow();
+await page.waitForTimeout(1500);
+const late = await glow();
+assert.ok(early.some((x, i) => Math.abs(x - late[i]) > 1));
+assert.ok(Math.max(...late) < 130, `the lights are as bright as ${Math.max(...late)}`);
+await page.uncheck("#lights-on");
+assert.ok(await page.locator("#lights").isHidden());
+await page.check("#lights-on");
+assert.ok(await page.locator("#lights").isVisible());
 await page.uncheck("#motion");
 assert.equal(await page.evaluate(() => sounded.some((mood) => mood === "talking" || mood === "listening")), false);
 await page.click('.tabs [data-arg="home"]');

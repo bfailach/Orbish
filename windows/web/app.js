@@ -12,6 +12,7 @@ import { whoReturns } from "./encounters.js";
 import { matchAnswer } from "./microphone.js";
 import * as voice from "./voice.js";
 import { enliven, nudge, setLight } from "./glass.js";
+import { colorLights, showLights } from "./lights.js";
 import * as sounds from "./sounds.js";
 import { readTones, tonesView } from "./tones.js";
 import { flag } from "./flags.js";
@@ -76,6 +77,7 @@ whenEarned((amount) => {
 function dressUp(trying) {
   const { light, face, wear: worn } = look(trying);
   setLight(light);
+  colorLights(light);
   const { style } = document.documentElement;
   for (const [name, color] of Object.entries(accents(light))) color ? style.setProperty(name, color) : style.removeProperty(name);
   dress(worn);
@@ -826,6 +828,7 @@ function settingsScreen() {
     <label class="check"><input id="handsFree" type="checkbox" data-change="handsFree" ${s.handsFree ? "checked" : ""}>Hands-free: listen as soon as the tutor stops</label>
     <label class="check"><input id="sounds" type="checkbox" data-change="sounds" ${s.sounds ? "checked" : ""}>Sounds for right and wrong answers</label>
     <label class="check"><input id="motion" type="checkbox" data-change="motion" ${s.motion ? "checked" : ""}>Moving orb: its light and outline change</label>
+    <label class="check"><input id="lights-on" type="checkbox" data-change="lights" ${s.lights ? "checked" : ""}>Moving lights behind the screens</label>
     <label>${current().name} voice<select id="voice" data-change="voice">${voiceOptions()}</select></label>
     <button class="quiet" data-do="tryVoice">Hear this voice</button>
     ${ownVoices === "missing" ? `<button class="quiet" data-do="downloadVoices">Download ${NAME}'s own voices, ${VOICES_SIZE}</button>` : ""}
@@ -904,9 +907,16 @@ const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: 
 function render() {
   app.innerHTML = SCREENS[view]();
   enliven($("#stage"), store.state.motion);
+  showLights(store.state.lights, loud);
   if (view === "talk") scrollDown();
   if (view === "situations" || view === "stories") showPick($(".picks [aria-pressed=true]"));
   if (view === "lessons") showNode();
+}
+
+/** How much is being said, from 0 to 1: the lights swell while Orby speaks, and a little while it listens. */
+function loud() {
+  const mood = $("#stage")?.classList;
+  return mood?.contains("talking") ? 0.35 + 0.65 * voice.openness() : mood?.contains("listening") ? 0.55 : 0;
 }
 
 /** Brings the chosen lesson into the middle of the map. */
@@ -2638,6 +2648,7 @@ const changes = {
     if (box.checked) signal("right");
   },
   motion: (_, box) => (store.state.motion = box.checked),
+  lights: (_, box) => showLights((store.state.lights = box.checked)),
   level: (v) => (store.lang().level = v),
   lessonLevel: (v) => {
     setStart(v);

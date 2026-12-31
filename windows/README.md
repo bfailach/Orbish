@@ -205,7 +205,8 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
   practice of a mistake), `shop.js` (the sparks: what earns them, and what they buy).
   `orb-dawn.webp` was rendered beforehand, so that the orb takes almost nothing from the
   graphics card, which the language model needs.
-  `glass.js` moves its light and outline with a small shader, and `sounds.js` makes the
+  `glass.js` moves its light and outline with a small shader, `lights.js` draws the halo
+  behind the screens with another, and `sounds.js` makes the
   sounds.
 
 To work on it, with Node.js 22 or later:

@@ -48,6 +48,7 @@ const empty = () => ({
   handsFree: false,
   sounds: true, // for right and wrong answers
   motion: true, // the light and outline of the orb
+  lights: true, // the halo behind the screens
   pause: 1500, // milliseconds of silence that end an answer
   translations: true,
   voices: {}, // chosen voice name by language
