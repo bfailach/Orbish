@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -38,6 +38,7 @@ let failNext = false;
 let turn = 0;
 let invented = 0;
 let holdReply = Promise.resolve(); // keeps the first reply half written until released
+let holdRecap = Promise.resolve();
 const requests = [];
 const ollama = createServer(async (request, response) => {
   let body = "";
@@ -64,6 +65,7 @@ const ollama = createServer(async (request, response) => {
       const parts = JSON.stringify(answer).match(/[\s\S]{1,8}/g);
       for (const [i, text] of parts.entries()) {
         if (answer.reply && i === 5) await holdReply;
+        if (answer.next_focus && i === 5) await holdRecap;
         say({ message: { content: text }, done: false });
       }
       say({ message: { content: "" }, done: true, done_reason: "stop", eval_count: 80, eval_duration: 2e9 });
@@ -888,7 +890,124 @@ await small.waitForSelector(".gloss .pinyin");
 await small.waitForSelector("#stage.talking");
 await shot("41-story-narrow", small);
 
+// Orbish is closed during a conversation, which is kept with its correction.
+const FILE = join(home, "Orbish", "data.json");
+const COPIES = join(home, "Orbish", "copies");
+const onDisk = () => JSON.parse(readFileSync(FILE, "utf8"));
+const zh = () => onDisk().languages.zh;
+const until = async (holds, what) => {
+  for (let i = 0; i < 60; i++) {
+    if (holds()) return;
+    await page.waitForTimeout(100);
+  }
+  assert.fail(what);
+};
+const talkOnce = async () => {
+  turn = 0;
+  await begin("order");
+  await page.waitForSelector("#lines > .tutor.ready");
+  await answer("我吃面条昨天");
+  await until(() => zh().ongoing?.turns.length === 3 && zh().ongoing.turns[1].fix, "the conversation is saved as it goes");
+};
+const started = async () => {
+  await page.waitForSelector('[data-do="skipVoices"], .tabs');
+  if (await page.locator('[data-do="skipVoices"]').count()) await tap("skipVoices");
+  await page.waitForSelector(".tabs");
+};
+const restart = async () => {
+  await page.reload();
+  await started();
+};
 for (const p of [page, small]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
+await small.close();
+await restart();
+await page.click('.languages [data-arg="zh"]');
+const talks = zh().sessions.length;
+await talkOnce();
+await restart();
+await page.waitForSelector("text=It was kept, and its recap is waiting");
+await shot("42-recovered");
+await until(() => zh().ongoing === null && zh().unwritten.length === 1 && zh().sessions.length === talks + 1, "it counts once");
+// The recap of the next one fails, and neither is lost.
+await talkOnce();
+failNext = true;
+await tap("leave");
+await page.waitForSelector("text=No recap yet");
+await page.click('[data-arg="home"]');
+await page.click("text=Write a recap, 2 are waiting");
+await page.waitForSelector("text=New cards");
+await page.click('[data-arg="home"]');
+await page.click("text=Write the recap of your last conversation");
+await page.waitForSelector("text=New cards");
+await until(() => !zh().unwritten.length && zh().sessions.slice(talks).every((s) => s.summary), "both recaps are written");
+// A second conversation ends while the first recap is being written.
+let releaseRecap;
+holdRecap = new Promise((resolve) => (releaseRecap = resolve));
+for (let i = 0; i < 2; i++) {
+  await talkOnce();
+  await tap("leave");
+  await page.waitForSelector("text=Writing your recap");
+  if (i) break;
+  await page.click('[data-arg="home"]');
+}
+assert.equal(zh().unwritten.length, 2);
+releaseRecap();
+await page.waitForSelector("text=New cards");
+await until(() => !zh().unwritten.length && zh().sessions.length === talks + 4 && zh().sessions.slice(talks).every((s) => s.summary), "both recaps are written, one after the other");
+
+// The last day is copied before the first change of a day, and can be brought back.
+const yesterday = new Date(Date.now() - 864e5);
+const { sparks: then } = onDisk();
+utimesSync(FILE, yesterday, yesterday);
+await page.evaluate(async () => {
+  const store = await import("/store.js");
+  store.state.sparks += 1000;
+  await store.save();
+});
+const [daily] = readdirSync(COPIES);
+assert.match(daily, /^\d{4}-\d\d-\d\d\.json$/);
+assert.equal(JSON.parse(readFileSync(join(COPIES, daily), "utf8")).sparks, then);
+await page.click('[data-arg="home"]');
+await page.click('.tabs [data-arg="settings"]');
+await page.waitForSelector("text=End of");
+await page.locator("#copies").scrollIntoViewIfNeeded();
+await shot("43-copies");
+const [download] = await Promise.all([page.waitForEvent("download"), tap("backup")]);
+const backup = await download.path();
+assert.match(download.suggestedFilename(), /^orbish-backup-.*\.json$/);
+assert.equal(JSON.parse(readFileSync(backup, "utf8")).sparks, then + 1000);
+await tap("useCopy");
+await page.waitForSelector("text=Restored.");
+assert.equal(onDisk().sparks, then);
+await page.waitForSelector("text=Before you last restored");
+await page.setInputFiles("#backup", { name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+await page.waitForSelector("text=Nothing was changed.");
+assert.equal(onDisk().sparks, then);
+await page.setInputFiles("#backup", { name: "x.json", mimeType: "application/json", buffer: readFileSync(backup) });
+await until(() => onDisk().sparks === then + 1000, "a backup file is restored");
+// No other file can be read this way.
+for (const name of ["../data.json", "..%2Fdata.json", "x"]) assert.equal(await fetch(`${PAGE}/copy?name=${name}`).then((r) => r.status), 404);
+
+// A damaged file is set aside, and a copy takes its place.
+writeFileSync(FILE, "{half");
+await page.reload();
+await page.waitForSelector("text=Your data could not be read");
+await page.waitForSelector("text=End of");
+await shot("44-damaged");
+await page.locator('[data-do="useCopy"]').last().click();
+await started();
+assert.equal(onDisk().sparks, then);
+const damaged = readdirSync(COPIES).find((name) => name.startsWith("damaged-"));
+assert.equal(readFileSync(join(COPIES, damaged), "utf8"), "{half");
+
+// Erasing takes the copies too.
+await page.click('.tabs [data-arg="settings"]');
+await tap("erase");
+await tap("erase");
+await until(() => !existsSync(COPIES), "the copies are erased");
+assert.equal(onDisk().languages.zh.sessions.length, 0);
+
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
 assert.deepEqual(problems, []);
 await browser.close();
 app.kill();

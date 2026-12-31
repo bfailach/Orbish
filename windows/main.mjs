@@ -164,7 +164,7 @@ function openWindow() {
   window.loadURL(PAGE).catch(() => {}); // told above
 }
 
-/** The microphone, and copying a backup or a report. Never the camera. */
+/** The microphone, and copying a report. Never the camera. */
 function allowOnlyWhatIsNeeded() {
   session.defaultSession.setSpellCheckerEnabled(false); // it would fetch dictionaries
   const isOurs = (address) => URL.canParse(address) && new URL(address).origin === PAGE;
