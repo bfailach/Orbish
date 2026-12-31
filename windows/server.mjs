@@ -5,17 +5,18 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rename } from "node:fs/promises";
 import http from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as copies from "./copies.mjs";
 import { local, roaming } from "./folders.mjs";
 import * as hearing from "./hearing.mjs";
 import { placement } from "./placement.mjs";
 import * as tones from "./tones.mjs";
 import * as voices from "./voices.mjs";
 
-const VERSION = "0.22.0";
+const VERSION = "0.23.0";
 const PORT = 47813;
 const PAGE = `http://localhost:${PORT}`;
 const OLLAMA = "http://127.0.0.1:11434";
@@ -41,6 +42,10 @@ const TYPES = {
 const routes = {
   "GET /data": readData,
   "PUT /data": writeData,
+  "GET /copies": async (_, response) => json(response, await copies.list(DATA)),
+  "POST /copies": (_, response) => changeCopies(copies.setAside, response),
+  "DELETE /copies": (_, response) => changeCopies(copies.erase, response),
+  "GET /copy": readCopy,
   "GET /status": status,
   "GET /performance": performance,
   "GET /api/tags": passToOllama,
@@ -132,14 +137,30 @@ let saving = Promise.resolve();
 async function writeData(request, response) {
   const data = await readJSON(request, MAX_DATA);
   if (data === undefined) return answer(response, 400, "not valid data");
-  // Write beside the old file, then swap, so a crash never leaves half a file.
-  const save = saving.then(async () => {
-    await writeFile(`${DATA}.new`, JSON.stringify(data));
-    await rename(`${DATA}.new`, DATA);
+  await inTurn(async () => {
+    // Without a copy, saving is still better than not saving.
+    await copies.keepDay(DATA).catch((error) => console.error("No copy of the last day:", error));
+    await copies.replace(DATA, JSON.stringify(data));
   });
-  saving = save.catch(() => {});
-  await save;
   answer(response, 204);
+}
+
+/** Does one thing with the learning data after the other. */
+function inTurn(act) {
+  const mine = saving.then(act);
+  saving = mine.catch(() => {});
+  return mine;
+}
+
+async function changeCopies(act, response) {
+  await inTurn(() => act(DATA));
+  answer(response, 204);
+}
+
+async function readCopy(request, response) {
+  const copy = await copies.read(DATA, new URL(request.url, PAGE).searchParams.get("name") ?? "");
+  if (copy) answer(response, 200, copy, "application/json");
+  else answer(response, 404, "no such copy");
 }
 
 // ---- Voices and listening ----------------------------------------------------

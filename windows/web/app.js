@@ -43,7 +43,8 @@ let engine = null; // where the model runs, as last reported
 let encounter = null; // the encounter on offer: { busy, error, scene, abort, wish }
 let drill = null; // the practice of a mistake in progress, from drill.js, with what the screen needs
 let talk = null; // the conversation in progress
-let recap = null; // { busy, error, result } for the conversation just finished
+let recap = null; // { entry, busy, error, result } for the conversation just finished
+let recovered = false; // Orbish was closed during a conversation, which has been kept
 let trying = null; // the item of the shop that the orb shows, though it may not be owned
 let review = null; // the card in hand: { card, verdict, turned }, with what the screen needs
 
@@ -209,8 +210,7 @@ const homeNotices = () => {
 };
 
 /** Today's plan, made anew each day. What is ticked off stays until then. */
-function todaysPlan() {
-  const p = store.lang();
+function todaysPlan(p = store.lang()) {
   const { topics, minutes } = store.state;
   if (p.plan?.day !== store.localDay()) {
     p.plan = makePlan(p, minutes, topics);
@@ -247,7 +247,7 @@ function home() {
   return `${nav()}${homeNotices()}
     ${poster(["Talk to", NAME], stage("idle", "happy"), `<div class="offer home">
       <div class="due"><p class="tag">Your plan for today</p>${planList()}
-        ${p.pending ? `<button class="link" data-do="finishRecap">Write the recap of your last conversation</button>` : ""}</div>
+        ${p.unwritten.length ? `<button class="link" data-do="finishRecap">${p.unwritten.length === 1 ? "Write the recap of your last conversation" : `Write a recap, ${p.unwritten.length} are waiting`}</button>` : ""}</div>
       <div id="offer"><button class="primary" id="start" data-do="talk" data-arg="free">${MIC}<span>Start</span></button>
         <label class="level">${NAME} speaks at level<select id="level" data-change="level">${levelOptions(p.level)}</select></label></div>
       <div class="focus">${today()}</div></div>`)}`;
@@ -823,9 +823,51 @@ function settingsScreen() {
     <div class="stack"><h2>Performance</h2><p id="engine">${performanceText()}</p>${pace ? `<p class="soft">${paceText()}</p>` : ""}
       <button class="quiet" data-do="report">Copy a performance report</button></div>
     ${reportedView()}<div class="stack"><h2>Your data</h2><p class="small soft">Everything stays on this PC: the language model, your conversations, your voice and your learning data. The internet is only used for downloads.</p>
-      <button class="quiet" data-do="backup">Copy a backup</button>
-      <form class="stack" data-submit="restore"><label>Restore from a backup<textarea id="backup" name="backup" rows="3" placeholder="Paste the backup text"></textarea></label><button class="quiet">Replace my data with this backup</button></form>
-      <button class="danger" data-do="erase">${eraseArmed ? "Press again to erase everything" : "Erase all learning data"}</button></div></div></div></div></div>`;
+      <button class="quiet" data-do="backup">Save a backup file</button>
+      ${fromFile()}<div class="stack" id="copies">${copiesView()}</div>
+      <button class="danger" data-do="erase">${eraseArmed ? "Press again to erase everything, the copies too" : "Erase all learning data"}</button></div></div></div></div></div>`;
+}
+
+const fromFile = () => `<label class="quiet file">Restore from a backup file<input id="backup" type="file" accept=".json,.txt" class="unseen" data-change="backup"></label>`;
+
+let kept = []; // the copies that Orbish made by itself: { name, day }
+
+const longDay = (day) => new Date(`${day}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+const copiesView = () => (kept.length ? `<p class="small soft">Orbish also keeps a copy of each of the last seven days on which you used it. What a copy replaces is kept too.</p>
+  <ul>${kept.map(({ name, day }) => `<li class="row"><span class="grow">${day ? `End of ${longDay(day)}` : "Before you last restored"}</span><button class="quiet" data-do="useCopy" data-arg="${name}">Go back to it</button></li>`).join("")}</ul>` : `<p class="small soft">Orbish also keeps a copy of each of the last seven days on which you used it. There is none yet.</p>`);
+
+async function showCopies() {
+  kept = await store.copies().catch((error) => (console.warn(error), []));
+  if ($("#copies")) $("#copies").innerHTML = copiesView();
+}
+
+/** Stands in for the whole app if the data file is damaged. */
+async function damagedScreen() {
+  view = "damaged";
+  app.innerHTML = `${header()}<div class="page"><div class="wide"><div class="stack"><h1>Your data could not be read</h1><p>The file is damaged. Go back to a copy to continue. The damaged file is kept in the folder copies, beside data.json, in the Orbish folder under AppData, Roaming.</p>
+    <div class="stack" id="copies"></div><div class="row">${fromFile()}<button class="quiet" data-do="startAnew">Start with nothing</button></div></div></div></div>`;
+  await showCopies();
+}
+
+/** Puts a backup in the place of the data. */
+async function restoreFrom(reading) {
+  let text;
+  let saved;
+  try {
+    text = await reading;
+    saved = await store.restore(text);
+  } catch (error) {
+    console.warn(error);
+    return toast(text === undefined ? "The backup could not be read. Nothing was changed." : "That is not an Orbish backup, or your data could not be set aside. Nothing was changed.");
+  }
+  if (view === "damaged") return saved && location.reload();
+  recoverTalks();
+  recovered = false;
+  dressUp();
+  render();
+  if (saved) toast("Restored. What was there before is among the copies.");
+  showCopies();
 }
 
 /** The phrases that seemed wrong. They rest until they are put back. */
@@ -969,6 +1011,24 @@ const live = (t) => talk === t;
 
 const noVoice = () => toast(`${current().tutor} has no voice yet. Download it in Settings.`);
 
+/** What is kept of a conversation, for its recap. */
+const recordOf = ({ scene, startedAt, clock, done, lines }) => ({
+  at: startedAt,
+  minutes: clock.spent / 60_000,
+  title: scene.title,
+  done,
+  ...(scene.lesson && { lesson: scene.lesson, aim: scene.goal }),
+  person: scene.person && { name: scene.person.name, role: scene.person.role },
+  turns: lines.map((x) => ({ who: x.who === "me" ? "learner" : "tutor", text: x.text, fix: x.fix })),
+});
+
+/** Saves the conversation so far, so that closing Orbish does not lose it. */
+function keepTalk(t) {
+  if (!answers(t)) return;
+  store.lang().ongoing = recordOf(t);
+  store.save();
+}
+
 /** Speaks in the current conversation. Returns { update, result }, as `voice.startSpeaking` does. */
 function startSaying(rate = store.state.rate, onStart = () => {}) {
   const t = talk;
@@ -1058,6 +1118,7 @@ async function tutorAnswers() {
     if (reached && !t.done) signalLater(t, "done");
     if (reached && !t.done) earn("aim");
     t.done ||= reached;
+    keepTalk(t);
     if (t.mood === "thinking") t.mood = "idle";
     refreshTalk();
     speech ??= startSaying();
@@ -1101,6 +1162,7 @@ async function correct(t, mine, messages) {
   try {
     mine.fix = await check({ ...request(t.abort.signal), system: t.system, messages, said: mine.text });
     if (!live(t)) return;
+    keepTalk(t);
     if (mine.fix) refreshTalk();
     else if (units(mine.text, store.state.current).length >= 3) earn("sentence");
     // By now the learner may have moved on to the next answer.
@@ -1128,6 +1190,7 @@ async function answer(text, recording) {
     if (x.fix) x.fix.open = true;
   }
   t.lines.push({ who: "me", text, recording });
+  keepTalk(t);
   setMood("thinking");
   // The learner may answer the first sentence before the reply is all written.
   await t.reply?.catch(() => {}); // tutorAnswers reports its failure
@@ -1197,60 +1260,83 @@ function closeTalk() {
   voice.stopSpeaking();
   sounds.hush();
   talk = null;
-  const spokenTurns = t.lines.filter((x) => x.who === "me");
-  if (!spokenTurns.length) return go("home");
-
-  const p = store.lang();
-  const { lesson } = t.scene;
-  const passed = Boolean(lesson && t.done);
-  const opened = passed ? finishLesson(lesson) : [];
-  keep({ at: t.startedAt, minutes: touch(t.clock), title: t.scene.title, kind: lesson ? (passed ? "use" : "tried") : "talk", lesson });
-  p.pending = {
-    at: t.startedAt,
-    title: t.scene.title,
-    ...(lesson && { lesson, aim: t.scene.goal, passed, opened }),
-    person: t.scene.person && { name: t.scene.person.name, role: t.scene.person.role },
-    turns: t.lines.map((x) => ({ who: x.who === "me" ? "learner" : "tutor", text: x.text, fix: x.fix })),
-  };
-  store.save();
-  finishRecap();
+  if (!answers(t)) return go("home");
+  touch(t.clock);
+  finishRecap(concludeTalk(store.lang(), recordOf(t)));
 }
 
-async function finishRecap() {
-  const p = store.lang();
-  const { current: id } = store.state;
-  const { pending } = p;
-  const mine = (recap = { busy: true, person: pending.person, lesson: pending.lesson, passed: pending.passed, opened: pending.opened });
+/** Counts a conversation that is over, and returns what waits for its recap. */
+function concludeTalk(p, { minutes, done, ...entry }, ticks = true) {
+  const { at, title, lesson } = entry;
+  const passed = Boolean(lesson && done);
+  if (lesson) Object.assign(entry, { passed, opened: passed ? finishLesson(lesson, p) : [] });
+  p.ongoing = null;
+  p.unwritten.push(entry);
+  keep({ at, minutes, title, kind: lesson ? (passed ? "use" : "tried") : "talk", lesson, ticks }, p);
+  return entry;
+}
+
+/** Concludes the conversations during which Orbish was closed. */
+function recoverTalks() {
+  for (const p of Object.values(store.state.languages)) {
+    if (!p.ongoing) continue;
+    concludeTalk(p, p.ongoing, store.localDay(p.ongoing.at) === store.localDay());
+    recovered = true;
+  }
+}
+
+const writing = new Map(); // the recaps under way, by the start of their conversations
+let recapping = Promise.resolve();
+
+/** Writes the recap of a conversation that waits for it. */
+function finishRecap(entry) {
+  if (writing.has(entry.at)) {
+    recap = writing.get(entry.at);
+    return go("recap");
+  }
+  const { person, lesson, passed, opened } = entry;
+  const mine = (recap = { entry, busy: true, person, lesson, passed, opened });
+  writing.set(entry.at, mine);
   go("recap");
+  // One after the other, because each builds on the record that the last one left. The language may be changed meanwhile.
+  const [p, asking] = [store.lang(), request()];
+  recapping = recapping.then(() => writeDownRecap(mine, p, asking)).then(() => {
+    writing.delete(entry.at);
+    if (view === "recap" && recap === mine) render();
+  });
+}
+
+async function writeDownRecap(mine, p, asking) {
+  const { entry } = mine;
   try {
     const result = await writeRecap({
-      ...request(),
+      ...asking,
       profile: p,
-      scene: { title: pending.title ?? SCENES.find((s) => s.id === pending.sceneId).title, aim: pending.passed ? undefined : pending.aim }, // before 0.8.0 only the id was kept
-      person: pending.person,
-      turns: pending.turns,
+      scene: { title: entry.title ?? SCENES.find((s) => s.id === entry.sceneId).title, aim: entry.passed ? undefined : entry.aim }, // before 0.8.0 only the id was kept
+      person: entry.person,
+      turns: entry.turns,
     });
-    store.updateMistakes(p, result.mistakes, id);
-    if (pending.person) store.remember(p, pending.person, { at: pending.at, title: pending.title, memory: result.memory });
+    if (store.state.languages[asking.id] !== p) throw new Error("the data was replaced");
+    store.updateMistakes(p, result.mistakes, asking.id);
+    if (entry.person) store.remember(p, entry.person, { at: entry.at, title: entry.title, memory: result.memory });
     p.facts = result.facts;
     p.focus = result.next_focus;
     store.addCards(p, result.cards);
-    const session = p.sessions.find((s) => s.at === pending.at);
+    const session = p.sessions.find((s) => s.at === entry.at);
     if (session) session.summary = result.summary;
     // The tutor may have missed that the aim was reached. The recap has read everything again.
     if (result.reached) {
-      Object.assign(mine, { passed: true, opened: finishLesson(pending.lesson) });
-      tick(todaysPlan(), "use", { lesson: pending.lesson });
+      Object.assign(mine, { passed: true, opened: finishLesson(entry.lesson, p) });
+      tick(todaysPlan(p), "use", { lesson: entry.lesson });
       earn("aim");
     }
-    p.pending = null;
+    p.unwritten = p.unwritten.filter((x) => x !== entry);
     store.save();
     Object.assign(mine, { busy: false, result });
   } catch (error) {
     if (!(error instanceof TutorError)) console.error(error);
     Object.assign(mine, { busy: false, error: error instanceof TutorError ? error.message : "Something went wrong." });
   }
-  if (view === "recap" && recap === mine) render();
 }
 
 // ---- Stories ---------------------------------------------------------------
@@ -1641,11 +1727,10 @@ async function hear(text) {
 const newQuiz = (kind, more) => ({ kind, from: "lessons", mood: "idle", face: "calm", partial: "", problem: "", said: "", error: "", units: null, abort: new AbortController(), clock: newClock(), startedAt: Date.now(), ...more });
 
 /** Keeps what was done, for the minutes, the streak and the plan. */
-function keep({ at, minutes, title, kind, finished = true, lesson }) {
-  const p = store.lang();
+function keep({ at, minutes, title, kind, finished = true, lesson, ticks = finished }, p = store.lang()) {
   const session = { at, minutes, title, summary: "", kind, finished };
   p.sessions.push(session);
-  if (finished) tick(todaysPlan(), kind, { lesson });
+  if (ticks) tick(todaysPlan(p), kind, { lesson });
   rewardDay();
   store.save();
   return session;
@@ -1844,8 +1929,7 @@ async function useLesson(id) {
 }
 
 /** Marks a lesson as finished, and says what that opened. */
-function finishLesson(id) {
-  const p = store.lang();
+function finishLesson(id, p = store.lang()) {
   const { topics } = store.state;
   const locked = allLessons(topics).filter((l) => lessonState(p, l) === "locked");
   p.lessons[id] = { ...p.lessons[id], done: Date.now() };
@@ -1999,7 +2083,14 @@ async function checkSetup() {
   if (ownVoices === "missing" && !skipVoices) return showSetup("no-voices");
   prepareSpeech();
   go("home");
+  tellRecovered();
   warm(store.state.model).then(checkEngine, (error) => toast(error.message));
+}
+
+/** Says once that a conversation was kept although Orbish was closed. */
+function tellRecovered() {
+  if (recovered) toast("Orbish was closed during a conversation. It was kept, and its recap is waiting.");
+  recovered = false;
 }
 
 const prepareVoice = () => voice.prepareVoice(store.state.current, store.state.voices[store.state.current]);
@@ -2071,7 +2162,10 @@ const actions = {
     }
     eraseArmed = false;
     go(id);
-    if (id === "settings") checkEngine();
+    if (id === "settings") {
+      checkEngine();
+      showCopies();
+    }
   },
   language: (id) => {
     voice.stopSpeaking();
@@ -2227,7 +2321,7 @@ const actions = {
   },
   meet: () => startTalk(encounter.scene),
   leave: closeTalk,
-  finishRecap,
+  finishRecap: () => finishRecap(view === "recap" ? recap.entry : store.lang().unwritten[0]),
   retry: () => (awaitingTutor() ? tutorAnswers() : undefined),
   mic: () => {
     if (voice.isListening()) return voice.finishListening();
@@ -2407,9 +2501,21 @@ const actions = {
     await navigator.clipboard.writeText(lines.join("\n"));
     toast("Report copied. It holds no conversations.");
   },
-  backup: async () => {
-    await navigator.clipboard.writeText(store.exportData());
-    toast("Backup copied. Paste it into a file and keep it somewhere safe.");
+  backup: () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([store.exportData()], { type: "application/json" }));
+    link.download = `orbish-backup-${store.localDay()}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  },
+  useCopy: (name) => restoreFrom(store.readCopy(name)),
+  startAnew: async () => {
+    try {
+      if (await store.startAnew()) location.reload();
+    } catch (error) {
+      console.warn(error);
+      toast("The damaged file could not be set aside. Nothing was changed.");
+    }
   },
   checkSetup,
   download: () => showDownload("no-model", (onProgress) => downloadModel(store.state.model, onProgress)),
@@ -2426,7 +2532,11 @@ const actions = {
     }
     eraseArmed = false;
     welcome = { at: 0, level: null, again: false };
-    store.reset();
+    kept = [];
+    store.erase().catch((error) => {
+      console.warn(error);
+      toast("Your data is erased, but its copies could not be. They are in the folder copies, under AppData, Roaming, Orbish.");
+    });
     dressUp();
     go("home");
   },
@@ -2493,20 +2603,13 @@ const submits = {
     drill.recording = null;
     checkExercise(text);
   },
-  restore: (data) => {
-    try {
-      store.importData(data.get("backup"));
-    } catch (error) {
-      console.warn(error);
-      return toast("That text is not an Orbish backup. Nothing was changed.");
-    }
-    toast("Backup restored.");
-    dressUp();
-    render();
-  },
 };
 
 const changes = {
+  backup: (_, box) => {
+    if (box.files[0]) restoreFrom(box.files[0].text());
+    box.value = "";
+  },
   model: (v) => {
     store.state.model = v;
     checkSetup();
@@ -2548,7 +2651,7 @@ app.addEventListener("change", (event) => {
   const change = changes[event.target.dataset.change];
   if (!change) return;
   change(event.target.value, event.target);
-  store.save();
+  if (view !== "damaged") store.save(); // there, nothing has been loaded that could be saved
 });
 
 // The map and the row of situations are pulled along with the mouse, or turned with its wheel.
@@ -2638,9 +2741,10 @@ voice.onVoices(() => view === "settings" && !app.contains(document.activeElement
 store.whenSaveFails(() => toast("Orbish could not save. Check that it is still running and the disk is not full."));
 
 store.load().then(() => {
+  recoverTalks();
   dressUp();
   checkSetup();
 }, (error) => {
-  console.error(error);
-  app.innerHTML = `<div class="page"><div class="wide"><h1>Your data could not be read</h1><p>Nothing was changed. The file is data.json, in the Orbish folder under AppData, Roaming.</p></div></div>`;
+  console.warn(error);
+  damagedScreen();
 });
