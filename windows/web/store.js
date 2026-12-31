@@ -1,6 +1,7 @@
 // All learning data, kept in one JSON file on this PC.
 
 import { sameWords } from "./compare.js";
+import { CORRECTED } from "./course.js";
 import { LANGUAGES } from "./languages.js";
 
 const DAY = 86_400_000;
@@ -21,6 +22,9 @@ const emptyLanguage = () => ({
   people: [], // met in encounters: { name, role, met: [{ at, title, memory }] }
   focus: "",
   cards: [],
+  reported: [], // phrases that seem wrong, and rest until they are put back: { front, back, pinyin, at }
+  storyLevel: null, // of the stories, if it was chosen
+  stories: {}, // by id: { heard, told } as times
   sessions: [],
   pending: null, // a finished conversation whose recap has not been written yet
 });
@@ -31,6 +35,10 @@ const empty = () => ({
   welcomed: false, // the first questions have been answered
   topics: [], // of interest, from course.js
   minutes: 15, // to learn each day
+  sparks: 0, // the app's own money, from shop.js
+  owned: [], // what it bought
+  look: {}, // what the orb has on, by kind
+  rewardedDay: null, // the last day on which the daily minutes were rewarded
   model: "gemma4:12b",
   rate: 0.9,
   handsFree: false,
@@ -46,7 +54,9 @@ function merge(saved) {
   const base = empty();
   const state = { ...base, ...saved, languages: base.languages };
   for (const id of Object.keys(LANGUAGES)) {
-    state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] };
+    const mine = (state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] });
+    // Cards made from a phrase of the course that was wrong take over the right one.
+    mine.cards = mine.cards.map((c) => (Object.hasOwn(CORRECTED, c.front) ? { ...c, ...CORRECTED[c.front] } : c));
   }
   return state;
 }
@@ -120,8 +130,27 @@ export function addPhrases(target, phrases, now = Date.now()) {
   for (const card of target.cards.slice(before)) gradeCard(card, true, now);
 }
 
+/** Keeps words of a story. They were only met, not recalled, so they return tomorrow as new cards. */
+export function addWords(target, words, now = Date.now()) {
+  const before = target.cards.length;
+  addCards(target, words, now);
+  for (const card of target.cards.slice(before)) card.due = dayStart(1, now);
+}
+
+export const isReported = (target, front) => target.reported.some((x) => x.front === front);
+
+export function report(target, { front, back, pinyin }, now = Date.now()) {
+  if (!isReported(target, front)) target.reported.push({ front, back, ...(pinyin && { pinyin }), at: now });
+}
+
+export const putBack = (target, front) => (target.reported = target.reported.filter((x) => x.front !== front));
+
+/** Every reported phrase as text, one a line, to be passed on. */
+export const reportText = () =>
+  Object.entries(state.languages).flatMap(([id, l]) => l.reported.map((x) => [LANGUAGES[id].name, x.back, x.front, x.pinyin, localDay(x.at)].filter(Boolean).join(" | "))).join("\n");
+
 export const dueCards = (target, now = Date.now()) =>
-  target.cards.filter((c) => c.due <= now).sort((a, b) => a.due - b.due);
+  target.cards.filter((c) => c.due <= now && !isReported(target, c.front)).sort((a, b) => a.due - b.due);
 
 export function gradeCard(card, knew, now = Date.now()) {
   card.streak = knew ? Math.min(card.streak + 1, INTERVALS.length - 1) : 0;

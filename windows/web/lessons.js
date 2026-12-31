@@ -3,6 +3,7 @@
 import { COURSE, COURSE_LEVELS, topicLesson } from "./course.js";
 import { LEVELS } from "./languages.js";
 import { sameWords } from "./compare.js";
+import { isReported } from "./store.js";
 
 const rank = (level) => Object.keys(LEVELS).indexOf(level);
 
@@ -82,7 +83,7 @@ export function earlierPhrases(target, id, except, count = 2) {
   const finished = Object.entries(target.lessons).filter(([key, l]) => l.learned && key !== except).sort((a, b) => a[1].learned - b[1].learned);
   return finished.slice(0, count).flatMap(([key, l]) => {
     const phrases = l.phrases ?? COURSE.find((c) => c.id === key)?.phrases[id] ?? [];
-    return shuffled(phrases).slice(0, 1);
+    return shuffled(phrases.filter((x) => !isReported(target, x.answer))).slice(0, 1);
   });
 }
 
@@ -118,6 +119,21 @@ export function shown(run, { better, pinyin, why = "" } = {}) {
   run.verdict = { right: false, better: better ?? phrase.answer, pinyin: better ? pinyin : phrase.pinyin, why };
   if (again < 2) run.queue.push({ kind: "recall", phrase, again: again + 1 });
   return "shown";
+}
+
+/** The answer that was shown was right after all: it counts, and need not come back. */
+export function misheard(run) {
+  if (run.queue.at(-1).phrase === step(run).phrase && run.queue.length - 1 > run.at) run.queue.pop();
+  if (run.tries <= 1 && !step(run).again) run.first += 1;
+  run.verdict = { ...run.verdict, right: true, better: step(run).phrase.answer, pinyin: step(run).phrase.pinyin, why: "" };
+}
+
+/** Takes a phrase out of what is left of the lesson. */
+export function drop(run, phrase) {
+  const left = run.queue.slice(run.at).filter((x) => x.phrase !== phrase);
+  run.asked -= run.queue.slice(run.at).filter((x) => x.phrase === phrase && x.kind === "recall" && !x.again).length;
+  run.queue = [...run.queue.slice(0, run.at), ...left];
+  Object.assign(run, { tries: 0, hint: null, verdict: null });
 }
 
 export function advance(run) {

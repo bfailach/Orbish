@@ -25,6 +25,13 @@ const VERDICTS = { "我昨天买茶了": { better: "我昨天买茶了。", piny
 const RECAP = { summary: "You talked about food with Lin Yue.", went_well: "You answered in a full sentence.", mistakes: [{ pattern: "Time word after the verb", said: "我吃面条昨天", better: "我昨天吃了面条。" }], facts: ["Likes noodles."], next_focus: "Put time words before the verb.", cards: [{ front: "面条", pinyin: "miàntiáo", back: "noodles", example: "我昨天吃了面条。" }] };
 
 const PHRASES = { phrases: [["I play the guitar.", "Suono la chitarra."], ["I listen to music every day.", "Ascolto musica ogni giorno."], ["I like jazz.", "Mi piace il jazz."], ["Do you sing?", "Tu canti?"], ["I go to concerts.", "Vado ai concerti."]].map(([english, answer]) => ({ english, answer })) };
+const CORRECTED = { "la nonna guarda": "La nonna guarda.", "lei prendere il libro": "Lei prende il libro.", "奶奶看书": "奶奶在看书。" };
+/** What the model answers about a story: a question, a correction, or which parts were told. */
+const aboutStory = (fields, task) => {
+  if (fields.includes("question")) return { question: "Che cosa succede dopo?", pinyin: "p", english: "What happens next?" };
+  if (fields.includes("told")) return { told: [true, true, false, true, false], went_well: "You told how it <began>." };
+  return { better: CORRECTED[task.match(/The learner now says:\n\n(.*)/)[1]], pinyin: "Nǎinai zài kàn shū.", why: "After a person comes the form for that person." };
+};
 let reached = false; // what the recap says about the aim of a lesson
 let installed = false;
 let failNext = false;
@@ -53,7 +60,7 @@ const ollama = createServer(async (request, response) => {
       say({ error: "out of memory" });
     } else if (q.format) {
       const fields = Object.keys(q.format.properties);
-      const answer = fields.includes("english") ? { english: ["Noodles are great!", "Were they spicy?"] } : fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
+      const answer = /has heard this story/.test(q.messages[0].content) ? aboutStory(fields, q.messages[1].content) : fields.includes("english") ? { english: ["Noodles are great!", "Were they spicy?"] } : fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
       const parts = JSON.stringify(answer).match(/[\s\S]{1,8}/g);
       for (const [i, text] of parts.entries()) {
         if (answer.reply && i === 5) await holdReply;
@@ -111,6 +118,12 @@ await context.addInitScript(() => {
   window.spoken = [];
   // Every sound effect, with what the tutor was doing when it began.
   window.sounded = [];
+  window.played = []; // what was played from a file
+  const play = Audio.prototype.play;
+  Audio.prototype.play = function () {
+    played.push(this.src);
+    return play.call(this);
+  };
   const createGain = AudioContext.prototype.createGain;
   AudioContext.prototype.createGain = function () {
     const mood = document.querySelector("#stage")?.className.split(" ")[1];
@@ -129,6 +142,12 @@ await context.grantPermissions(["microphone"]);
 let saying = ""; // what the recognizer hears from now on
 let silence = 0;
 await context.route("**/hear?*", (route) => route.fulfill({ json: route.request().postDataBuffer()?.length ? { text: saying, silence } : { text: "", silence: 0 } }));
+let match = "no"; // whether what was said can be the expected word
+const matched = []; // the words that were asked about
+await context.route("**/matches?*", (route) => {
+  matched.push(new URL(route.request().url()).searchParams.get("expected"));
+  return route.fulfill({ body: match, contentType: "text/plain" });
+});
 const page = await context.newPage();
 page.on("pageerror", (e) => problems.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/500|speaking failed|listening failed|reading the tones failed/.test(m.text()) && problems.push(m.text()));
@@ -138,8 +157,11 @@ const shot = (name, p = page) => p.screenshot({ path: `${out}/${name}.png` });
 const tap = (name) => page.click(`[data-do="${name}"]`);
 /** Chooses a situation on the first screen and starts it. */
 const begin = async (id, p = page) => {
-  await p.click(`.tabs [data-arg="${id === "free" ? "home" : "situations"}"]`);
-  if (id !== "free") await p.click(`.picks [data-arg="${id}"]`);
+  await p.click(`.tabs [data-arg="${id === "free" ? "home" : "lessons"}"]`);
+  if (id !== "free") {
+    await p.click('.parts [data-arg="situations"]');
+    await p.click(`.picks [data-arg="${id}"]`);
+  }
   await p.click("#start");
 };
 const answer = async (text, p = page) => {
@@ -192,7 +214,9 @@ for (const id of ["fr", "zh"]) {
   await shot(`3-home-${id}`);
 }
 assert.deepEqual(await page.locator(".plan span").allTextContents(), ["Learn: Tell about your day", "Use it: Tell about your day", (await page.locator(".plan span").allTextContents())[2]]);
-await page.click('.tabs [data-arg="situations"]');
+await page.click('.tabs [data-arg="lessons"]');
+await page.click('.parts [data-arg="situations"]');
+assert.deepEqual(await page.locator("[aria-current=page]").allTextContents(), ["Learn", "Situations"]);
 
 // The arrows go round the situations, and the orb stays where it is.
 await page.evaluate(() => (window.orb = document.querySelector("#stage")));
@@ -259,6 +283,28 @@ await page.waitForSelector("#stage.wink");
 assert.equal(await page.textContent(".unit.missed"), "了");
 await tap("hint");
 await shot("6-correction");
+// The learner hears their own voice: the answer, and the correction said again.
+const played = () => page.evaluate(() => played);
+await tap("hearMe");
+await page.waitForFunction(() => played.length === 1);
+await tap("hearTry");
+await page.waitForFunction(() => played.length === 2);
+assert.ok((await played()).every((url) => url.startsWith("blob:")));
+// A sentence of the tutor's can be said again as well. It is not an answer, and is rewarded once.
+const earlier = requests.length;
+const sparks = () => page.evaluate(async () => (await import("/store.js")).state.sparks);
+const had = await sparks();
+saying = "面条很好辣不辣";
+for (let i = 0; i < 2; i++) {
+  await page.click('.keys [data-do="repeat"]');
+  await page.waitForSelector("#stage.listening");
+  await page.waitForSelector("#stage.idle.proud");
+  await page.waitForSelector(".repeat >> text=Every word was understood.");
+}
+await page.waitForSelector("#earned.show");
+assert.equal(await sparks(), had + 1);
+assert.equal(requests.length, earlier);
+await shot("6-repeat");
 
 await tap("leave");
 await page.waitForSelector("text=New cards");
@@ -268,13 +314,34 @@ await page.waitForSelector(".side.front >> text=noodles");
 assert.doesNotMatch(await page.textContent(".deck"), /面条/); // the answer is not there yet
 assert.equal(await page.locator(".review input").count(), 0); // and cannot be typed
 await shot("8-review");
-// A wrong answer turns the card, which stays in the pile.
 silence = 2000;
 saying = "你好";
+// An answer that may have been misheard is asked for again, once, and the card stays as it is.
+match = "maybe";
+await page.keyboard.press("Space");
+await page.waitForSelector("text=I am not sure what I heard.");
+assert.deepEqual(matched, ["面条"]);
+assert.equal(await page.locator(".card.turned").count(), 0);
+await shot("8-review-unsure");
+// A wrong answer turns the card, which stays in the pile.
 await page.keyboard.press("Space");
 await page.waitForSelector(".card.turned >> text=Not yet");
 await page.waitForTimeout(700);
 await shot("8-review-wrong");
+match = "no";
+// A phrase that seems wrong rests, until it is put back in the settings.
+await tap("reportPhrase");
+await page.waitForSelector("text=Nothing due");
+await page.click('.tabs [data-arg="settings"]');
+await page.waitForSelector("text=Reported phrases");
+await shot("8-reported");
+await tap("putBack");
+assert.equal(await page.locator("text=Reported phrases").count(), 0);
+await page.click('.tabs [data-arg="review"]');
+saying = "你好";
+await page.keyboard.press("Space");
+await page.waitForSelector("text=I am not sure", { timeout: 500 }).then(() => assert.fail(), () => {});
+await page.waitForSelector(".card.turned >> text=Not yet");
 saying = "面条"; // repeating it does not count
 await page.keyboard.press("Space");
 await page.waitForSelector("text=Every word was understood.");
@@ -288,6 +355,33 @@ await shot("8-review-right");
 assert.doesNotMatch(await page.textContent("#back"), /another way/); // it is the same word
 await page.keyboard.press("Enter"); // Next has the focus
 await page.waitForSelector("text=Nothing due");
+// What was earned buys a look for the orb, which stays after leaving the shop. Trying on does not.
+await page.evaluate(async () => ((await import("/store.js")).state.sparks = 160));
+const look = () => page.evaluate(() => [document.documentElement.dataset.around, document.querySelectorAll("#stage .worn").length, getComputedStyle(document.documentElement).getPropertyValue("--pixels")]);
+await page.click('.tabs [data-arg="home"]');
+await page.click('[data-arg="shop"]');
+await page.click('[data-arg="crown"]');
+assert.deepEqual(await look(), ["crown", 2, "#f4f9ff"]);
+assert.ok(await page.isDisabled('[data-do="buy"]'));
+await page.waitForSelector("text=440 sparks more to go.");
+await shot("8-shop");
+assert.equal(await page.locator(".items.wear .portrait").count(), 6);
+// A light colours the app too, only for as long as it is tried on.
+const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--lit").trim());
+const usual = await accent();
+await page.click('[data-arg="ocean"]');
+assert.equal(await accent(), "#14bec8");
+await page.click('[data-arg="mint"]');
+assert.equal(await accent(), usual);
+assert.deepEqual(await look(), ["", 0, "#8ff5c8"]);
+await tap("buy");
+await page.waitForSelector('[data-arg="mint"] >> text=On');
+await page.click('[data-arg="headphones"]');
+await page.click('.tabs [data-arg="home"]');
+assert.deepEqual(await look(), ["", 0, "#8ff5c8"]);
+assert.equal(await page.textContent("#sparks"), "80");
+const { sparks: rest, owned } = await fetch(`${PAGE}/data`).then((r) => r.json());
+assert.deepEqual([rest, owned], [80, ["mint"]]);
 await page.click('.tabs [data-arg="progress"]');
 await shot("9-progress");
 await page.click('.tabs [data-arg="settings"]');
@@ -687,6 +781,79 @@ assert.equal(await page.inputValue("#lessonLevel"), "A2");
 await page.click('.tabs [data-arg="home"]');
 assert.equal(await page.inputValue("#level"), "A1"); // free talking keeps its own level
 
+// A story: heard with the text hidden, read along, told again, and its words kept.
+await page.click('.languages [data-arg="it"]');
+await page.click('.tabs [data-arg="lessons"]');
+await page.click('.parts [data-arg="stories"]');
+assert.equal(await page.inputValue("#storyLevel"), "A1");
+assert.equal(await page.locator(".picks button").count(), 12);
+await shot("34-stories");
+await page.selectOption("#storyLevel", "A0");
+await page.click('.picks [data-arg="A0-books"]');
+const heardFrom = await page.evaluate(() => spoken.length);
+await tap("story");
+await page.waitForSelector("#stage.talking");
+await page.waitForSelector(".unread");
+assert.match(await page.textContent(".unread"), /^[o\s.,!?]+$/); // only its shape
+await shot("35-story-listen");
+// The space bar stops the story and goes on from the same sentence.
+await page.evaluate(() => utterance.onend());
+await page.waitForFunction((n) => spoken.length === n + 2, heardFrom);
+await page.waitForTimeout(100); // until it is heard
+await page.keyboard.press("Space");
+await page.waitForSelector("#live >> text=Paused");
+await page.keyboard.press("Space");
+await page.waitForFunction((n) => spoken.length === n + 3, heardFrom);
+assert.equal(await page.evaluate((n) => spoken[n + 2][0], heardFrom), await page.evaluate((n) => spoken[n + 1][0], heardFrom));
+const toTheEnd = async (p = page) => {
+  while (!(await p.locator("#next.primary").count())) {
+    await p.evaluate(() => utterance.onend());
+    await p.waitForTimeout(40);
+  }
+};
+await toTheEnd();
+await page.waitForSelector("text=Now hear it once more, with the text.");
+await page.click("#next");
+await page.waitForSelector('.passage [aria-current="true"]');
+await page.waitForSelector("#stage.talking");
+await shot("36-story-read");
+await page.click(".passage button >> nth=1"); // from a sentence on
+await page.waitForSelector('.passage button:nth-child(2)[aria-current="true"]');
+await toTheEnd();
+await page.click("#next");
+await page.waitForSelector("text=Tell the story in your own words");
+await shot("37-story-tell");
+silence = 0;
+saying = "la nonna guarda";
+await context.route("**/hear?*", (route) => route.fulfill({ json: route.request().postDataBuffer()?.length ? { text: saying, silence } : { text: "", silence: 0 } }));
+await page.keyboard.press("Space");
+await page.waitForSelector("#live >> text=la nonna guarda");
+silence = 3000;
+await page.waitForSelector(".told >> text=la nonna guarda");
+// It goes on listening by itself. Silence means that the learner is stuck.
+saying = "";
+silence = 0;
+await tap("helpStory");
+await page.waitForSelector("text=Che cosa succede dopo?");
+await shot("38-story-help");
+await page.evaluate(() => utterance.onend());
+await tap("typeStory");
+await page.fill("#typed", "lei prendere il libro");
+await page.press("#typed", "Enter");
+await page.waitForSelector(".told >> text=lei prendere il libro");
+await tap("storyTold");
+await page.waitForSelector("text=3 of 5 parts told");
+assert.equal(await page.locator(".amended").count(), 1);
+await page.waitForSelector("text=You told how it <began>.");
+const cardsBefore = await page.evaluate(async () => (await import("/store.js")).lang().cards.length);
+await page.click(".keepers button >> nth=0"); // known already
+await page.waitForTimeout(700);
+await shot("39-story-after");
+await page.click("text=Keep 4 cards and finish");
+await page.waitForSelector("text=1 of 12 told at this level");
+assert.equal(await page.evaluate(async () => (await import("/store.js")).lang().cards.length), cardsBefore + 4);
+assert.ok(await page.evaluate(async () => (await import("/store.js")).lang().cards.slice(-4).every((c) => c.due > Date.now())));
+
 const small = await context.newPage();
 await small.setViewportSize({ width: 420, height: 700 });
 await small.emulateMedia({ colorScheme: "dark" });
@@ -708,6 +875,18 @@ releaseReply();
 await small.waitForSelector("text=面条很好");
 const answered = requests.slice(before).find((r) => r.format?.properties.reply);
 assert.deepEqual(answered.messages.slice(-2).map((m) => m.role), ["assistant", "user"]);
+
+// The same story in Chinese, on a narrow window, with pinyin.
+await small.click('[data-do="leave"]');
+await small.click('.tabs [data-arg="lessons"]');
+await small.click('.parts [data-arg="stories"]');
+await small.selectOption("#storyLevel", "B2");
+await shot("40-stories-narrow", small);
+await small.click('[data-do="story"]');
+await small.click('[data-do="storyStep"][data-arg="read"]');
+await small.waitForSelector(".gloss .pinyin");
+await small.waitForSelector("#stage.talking");
+await shot("41-story-narrow", small);
 
 for (const p of [page, small]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
 assert.deepEqual(problems, []);

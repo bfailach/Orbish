@@ -81,7 +81,7 @@ Can I try it on? | Posso provarlo? | Je peux l'essayer ? | 我可以试一下吗
 Do you have a larger size? | Ha una taglia più grande? | Vous avez une taille plus grande ? | 有大一点的吗？ | Yǒu dà yìdiǎn de ma?
 It's too tight for me. | Mi sta troppo stretto. | C'est trop serré pour moi. | 我穿着太紧了。 | Wǒ chuān zhe tài jǐn le.
 I like the blue one more. | Mi piace di più quello blu. | Je préfère le bleu. | 我更喜欢蓝色的。 | Wǒ gèng xǐhuan lánsè de.
-I'm just looking, thank you. | Sto solo guardando, grazie. | Je regarde seulement, merci. | 我只是看看，谢谢。 | Wǒ zhǐshì kànkan, xièxie.
+I'm just looking, thank you. | Sto solo guardando, grazie. | Je regarde juste, merci. | 我只是看看，谢谢。 | Wǒ zhǐshì kànkan, xièxie.
 # A1 | home | Describe where you live | Describe your home, and say what you like and what is missing. | a colleague who is looking for a flat
 There are three rooms. | Ci sono tre stanze. | Il y a trois pièces. | 有三个房间。 | Yǒu sān gè fángjiān.
 The kitchen is small but bright. | La cucina è piccola ma luminosa. | La cuisine est petite mais lumineuse. | 厨房很小，但是很亮。 | Chúfáng hěn xiǎo, dànshì hěn liàng.
@@ -93,7 +93,7 @@ I don't feel well. | Non mi sento bene. | Je ne me sens pas bien. | 我不舒服
 I have a headache. | Ho mal di testa. | J'ai mal à la tête. | 我头疼。 | Wǒ tóuténg.
 Since yesterday evening. | Da ieri sera. | Depuis hier soir. | 从昨天晚上开始。 | Cóng zuótiān wǎnshang kāishǐ.
 How many times a day? | Quante volte al giorno? | Combien de fois par jour ? | 一天几次？ | Yì tiān jǐ cì?
-I am allergic to nuts. | Sono allergico alle noci. | Je suis allergique aux noix. | 我对坚果过敏。 | Wǒ duì jiānguǒ guòmǐn.
+I am allergic to nuts. | Sono allergico alla frutta a guscio. | Je suis allergique aux fruits à coque. | 我对坚果过敏。 | Wǒ duì jiānguǒ guòmǐn.
 # A1 | plans | Make plans | Suggest something for the weekend, and agree on the details. | a friend who cannot decide
 What are you doing this weekend? | Che cosa fai questo fine settimana? | Qu'est-ce que tu fais ce week-end ? | 你这个周末做什么？ | Nǐ zhège zhōumò zuò shénme?
 I'm going to visit a friend. | Vado a trovare un amico. | Je vais rendre visite à un ami. | 我要去看一个朋友。 | Wǒ yào qù kàn yí gè péngyou.
@@ -186,7 +186,7 @@ I can imagine. | Me lo immagino. | J'imagine. | 我能想象。 | Wǒ néng xiǎ
 I'm sorry to hear that. | Mi dispiace sentirlo. | Je suis désolé d'apprendre ça. | 听到这个我很难过。 | Tīngdào zhège wǒ hěn nánguò.
 # B1 | explain | Explain how it works | Explain step by step how to do something you know well. | someone who has never done it and asks why
 First of all you have to turn it on. | Prima di tutto bisogna accenderlo. | Tout d'abord, il faut l'allumer. | 首先要把它打开。 | Shǒuxiān yào bǎ tā dǎkāi.
-It's used to cut paper. | Serve per tagliare la carta. | Ça sert à couper le papier. | 这是用来剪纸的。 | Zhè shì yònglái jiǎnzhǐ de.
+It's used to cut paper. | Serve per tagliare la carta. | Ça sert à couper le papier. | 这是用来裁纸的。 | Zhè shì yònglái cái zhǐ de.
 Once it's ready, let it cool down. | Quando è pronto, lascialo raffreddare. | Une fois que c'est prêt, laisse-le refroidir. | 做好以后，让它凉一下。 | Zuò hǎo yǐhòu, ràng tā liáng yíxià.
 Be careful not to break it. | Stai attento a non romperlo. | Fais attention à ne pas le casser. | 小心别把它弄坏了。 | Xiǎoxīn bié bǎ tā nòng huài le.
 Otherwise it doesn't work. | Altrimenti non funziona. | Sinon, ça ne marche pas. | 不然就不行。 | Bùrán jiù bùxíng.
@@ -237,7 +237,7 @@ I don't regret anything. | Non mi pento di niente. | Je ne regrette rien. | 我�
 You're exaggerating a little. | Stai esagerando un po'. | Tu exagères un peu. | 你有点夸张了。 | Nǐ yǒu diǎn kuāzhāng le.
 It's easy to say that afterwards. | È facile dirlo dopo. | C'est facile à dire après coup. | 事后说当然容易。 | Shìhòu shuō dāngrán róngyì.
 I took my time before deciding. | Ci ho pensato bene prima di decidere. | J'ai pris mon temps avant de décider. | 我考虑了很久才决定的。 | Wǒ kǎolǜ le hěn jiǔ cái juédìng de.
-Let's agree to disagree. | Restiamo ognuno della propria idea. | Restons chacun sur notre position. | 我们各自保留意见吧。 | Wǒmen gèzì bǎoliú yìjiàn ba.
+Let's agree to disagree. | Restiamo ognuno della propria idea. | Restons chacun sur nos positions. | 我们各自保留意见吧。 | Wǒmen gèzì bǎoliú yìjiàn ba.
 # B2 | nuance | Say it with nuance | Discuss how your town is changing, and show both sides without taking the easy one. | a radio host who asks sharp questions
 It's not as simple as it seems. | Non è così semplice come sembra. | Ce n'est pas aussi simple que ça en a l'air. | 事情没有看起来那么简单。 | Shìqing méiyǒu kànqǐlái nàme jiǎndān.
 The more people come, the higher the prices rise. | Più gente arriva, più i prezzi salgono. | Plus il y a de monde, plus les prix montent. | 来的人越多，价格就越高。 | Lái de rén yuèduō, jiàgé jiù yuè gāo.
@@ -269,6 +269,18 @@ export const COURSE = parse(TEXT);
 
 /** The levels that have lessons. */
 export const COURSE_LEVELS = [...new Set(COURSE.map((l) => l.level))];
+
+/**
+ * Phrases of earlier versions that were wrong, with what replaces them, so that cards made from them
+ * are put right as well. The first two said walnuts instead of nuts, and the third the craft of cutting figures.
+ */
+export const CORRECTED = {
+  "Sono allergico alle noci.": { front: "Sono allergico alla frutta a guscio." },
+  "Je suis allergique aux noix.": { front: "Je suis allergique aux fruits à coque." },
+  "这是用来剪纸的。": { front: "这是用来裁纸的。", pinyin: "Zhè shì yònglái cái zhǐ de." },
+  "Je regarde seulement, merci.": { front: "Je regarde juste, merci." },
+  "Restons chacun sur notre position.": { front: "Restons chacun sur nos positions." },
+};
 
 /** What the learner may be interested in. The names continue a sentence. */
 export const TOPICS = {
