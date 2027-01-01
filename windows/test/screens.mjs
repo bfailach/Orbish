@@ -991,12 +991,15 @@ const until = async (holds, what) => {
   }
   assert.fail(what);
 };
+/** Waits for every change so far to be on the disk. */
+const allSaved = () => page.evaluate(async () => (await import("/store.js")).save());
 const talkOnce = async () => {
   turn = 0;
   await begin("order");
   await page.waitForSelector("#lines > .tutor.ready");
   await answer("我吃面条昨天");
   await until(() => zh().ongoing?.turns.length === 3 && zh().ongoing.turns[1].fix, "the conversation is saved as it goes");
+  await allSaved();
 };
 const started = async () => {
   await page.waitForSelector('[data-do="skipVoices"], .tabs');
@@ -1011,6 +1014,7 @@ for (const p of [page, small]) assert.ok(await p.evaluate(() => document.documen
 await small.close();
 await restart();
 await page.click('.languages [data-arg="zh"]');
+await allSaved(); // or the count may be of what the other window left
 const talks = zh().sessions.length;
 await talkOnce();
 await restart();
@@ -1039,6 +1043,7 @@ for (let i = 0; i < 2; i++) {
   if (i) break;
   await page.click('[data-arg="home"]');
 }
+await allSaved();
 assert.equal(zh().unwritten.length, 2);
 releaseRecap();
 await page.waitForSelector("text=New cards");
@@ -1046,6 +1051,7 @@ await until(() => !zh().unwritten.length && zh().sessions.length === talks + 4 &
 
 // The last day is copied before the first change of a day, and can be brought back.
 const yesterday = new Date(Date.now() - 864e5);
+await allSaved();
 const { sparks: then } = onDisk();
 utimesSync(FILE, yesterday, yesterday);
 await page.evaluate(async () => {

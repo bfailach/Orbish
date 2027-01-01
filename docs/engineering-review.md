@@ -1,6 +1,6 @@
 # Engineering review
 
-January 2027, version 0.26.2. Scope: the Windows app (its window, local server, downloads, learning data, prompts and interface), the installer, the tests and the documentation. The former Android version was only checked with its own tests.
+January 2027, version 0.26.2. Scope: the Windows app (its window, local server, downloads, learning data, prompts and interface), the installer, the tests and the documentation. The former Android version, still named Trevoci, was removed: it was no longer developed and needed a paid API key.
 
 ## Findings and changes
 
