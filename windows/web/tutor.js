@@ -77,9 +77,9 @@ const languageName = (id) => (id === "zh" ? "Mandarin Chinese" : LANGUAGES[id].n
  */
 const HELPERS = {
   en: { name: "English", field: "english", you: "you", speaker: "an English speaker" },
-  it: { name: "Italian", field: "italian", you: 'the informal "tu"', speaker: "an Italian speaker" },
-  fr: { name: "French", field: "french", you: 'the informal "tu"', speaker: "a French speaker" },
-  zh: { name: "simplified Chinese", field: "chinese", you: '"你"', speaker: "a Chinese speaker" },
+  it: { name: "Italian", field: "italian", you: 'the informal "tu"', speaker: "an Italian speaker", role: "un vicino timido con un cane" },
+  fr: { name: "French", field: "french", you: 'the informal "tu"', speaker: "a French speaker", role: "un voisin timide avec un chien" },
+  zh: { name: "simplified Chinese (简体中文)", field: "chinese", you: '"你"', speaker: "a Chinese speaker", role: "一个牵着狗的害羞邻居" },
 };
 const help = (id) => HELPERS[helper(id)];
 /** The same exercise or question, with the learner's language under the name that the app uses. */
@@ -128,8 +128,11 @@ ${said}
 
 ${checkRules(id)}`;
 
+/** In a talk in one language the model easily goes on in it where it should explain. */
+const explained = (id) => (helper(id) === "en" ? "in English" : `in ${help(id).name}, not in ${languageName(id)},`);
+
 const checkRules = (id) => `better: the same sentence with real errors of grammar or word choice corrected, as a native speaker would say it, changing as little as possible. If a native speaker could say the sentence as it is, copy it exactly. Ignore punctuation, capitals and spelling, and do not change style.${id === "zh" ? "\npinyin: the tone-marked pinyin of better." : ""}
-why: one short sentence in ${help(id).name} that names the error and the rule, or empty if you changed nothing.`;
+why: one short sentence ${explained(id)} that names the error and the rule, or empty if you changed nothing.`;
 
 /** Reads a string field out of JSON that may still be arriving. */
 export function partialField(json, field) {
@@ -271,8 +274,8 @@ export async function inventEncounter({ id, profile, person, practise, ...option
   const system = [
     `You invent short role-plays for one adult, ${help(id).speaker} who practises speaking ${languageName(id)} at level ${profile.level} (${LEVELS[profile.level]}).`,
     `Make one believable chance encounter in ${LANGUAGES[id].place} out of the ingredients you receive: everyday, a little surprising, never violent, romantic or medical. The learner meets exactly one person. Change an ingredient if the scene makes no sense otherwise.`,
-    `Write in plain ${help(id).name}, and keep what the learner must say within reach of their level.`,
-    `title: two to four words. situation: one or two short sentences that tell the learner, as ${help(id).you}, where they are and what has just happened. role: who the other person is and how they behave, in a few words that ${helper(id) === "en" ? "start with a or the" : "can follow: The other person is"}, without a name.`,
+    `Write ${helper(id) === "en" ? "" : "every field, the title too, "}in plain ${help(id).name}, and keep what the learner must say within reach of their level.`,
+    `title: two to four words. situation: one or two short sentences that tell the learner, as ${help(id).you}, where they are and what has just happened. role: who the other person is and how they behave, in a few words that ${helper(id) === "en" ? "start with a or the" : `are not a sentence, such as: ${help(id).role}`}, without a name.`,
     "goal: what the learner must achieve by talking, as one instruction with two parts, such as: Ask what happened, and agree on where to meet.",
     "complication: one sentence on what goes wrong halfway, as an instruction to the actor who plays the other person. It makes the first plan fail. The title, situation and goal must not give it away. new_goal: what the learner must then do about it, as one short instruction, such as: Find another way to get the key today.",
     ...(person ? ["The learner has met this person before. Let the new encounter follow from what happened then, so that how it ended has consequences now. Keep who they are, and remind the learner in the situation where they know each other from."] : []),
@@ -286,7 +289,7 @@ export async function inventEncounter({ id, profile, person, practise, ...option
     messages: [{ role: "system", content: system }, { role: "user", content: `Where: ${where}. What happens: ${what}. ${who} What goes wrong halfway: ${complication}.${practise ? ` To practise: ${practise}` : ""}` }],
   });
   // The role continues a sentence wherever it is used.
-  value.role = person?.role ?? value.role.trim().replace(/\.$/, "").replace(helper(id) === "en" ? /^(An?|The) / : /^\p{Lu}/u, (start) => start.toLowerCase());
+  value.role = person?.role ?? value.role.trim().replace(/[.。]$/, "").replace(helper(id) === "en" ? /^(An?|The) / : /^\p{Lu}/u, (start) => start.toLowerCase());
   return { id: "random", ...value, newGoal, after: complicationAfter(), practise, person: person ?? { name, role: value.role, met: [] } };
 }
 
@@ -367,7 +370,7 @@ One good answer: ${answer}
 The learner said: ${said}
 
 better: the learner's sentence with real errors of grammar or word choice corrected, changing as little as possible. If it is correct, copy it exactly, even if it differs from the good answer: another word, an added pronoun, a small extra detail, or the forms of a man or of a woman are not errors.${helper(id) === "en" ? "" : ` What the ${help(id).name} sentence leaves open, such as he or she, the learner may choose.`}${id === "zh" ? "\npinyin: the tone-marked pinyin of better." : ""}
-why: one short sentence in ${help(id).name} that names the error and the rule, or empty if you changed nothing.
+why: one short sentence ${explained(id)} that names the error and the rule, or empty if you changed nothing.
 fits: true if the learner's sentence says what was asked, whatever its errors. false if it means something else or is only a part of it.` },
     ],
   });
