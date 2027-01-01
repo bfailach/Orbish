@@ -6,7 +6,7 @@
 const SHADER = `
 precision highp float;
 uniform vec2 size, orb;
-uniform float time, power, swell, span, strip;
+uniform float time, power, swell, span;
 uniform vec3 deep, middle, bright;
 float hash(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 // From one colour of the light to the next, and back.
@@ -23,8 +23,6 @@ void main() {
   float reach = .62 + .1 * sin(time * .35) + .28 * around + .35 * swell;
   float fall = exp(-max(r - .8, 0.) / reach);
   vec3 c = mix(deep, turn(time * .012 + around * .45), .75) * fall * (.55 + .6 * around) * power;
-  // The top of the window stays black, as the buttons that Windows draws there.
-  c *= smoothstep(strip, strip * 2.5 + .001, 1. - gl_FragCoord.y / size.y);
   // Fine grain, without which so dim a light shows steps.
   float grain = hash(gl_FragCoord.xy + fract(time) * 61.) + hash(gl_FragCoord.yx + 17. + fract(time) * 37.) - 1.;
   gl_FragColor = vec4(pow(c, vec3(1. / 2.2)) + grain / 255., 1.);
@@ -67,7 +65,7 @@ function make() {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(gl.getAttribLocation(program, "at"), 2, gl.FLOAT, false, 0, 0);
-  places = Object.fromEntries(["size", "orb", "time", "power", "swell", "span", "strip", "deep", "middle", "bright"].map((name) => [name, gl.getUniformLocation(program, name)]));
+  places = Object.fromEntries(["size", "orb", "time", "power", "swell", "span", "deep", "middle", "bright"].map((name) => [name, gl.getUniformLocation(program, name)]));
   canvas.addEventListener("webglcontextlost", () => {
     broken = true;
     canvas.hidden = true;
@@ -102,8 +100,7 @@ function draw(seconds) {
   }
   gl.uniform2f(places.size, width, height);
   gl.uniform2f(places.orb, at.x, at.y);
-  const strip = parseFloat(getComputedStyle(document.body).paddingTop) / innerHeight || 0;
-  for (const [name, value] of Object.entries({ time, power: POWER, swell, span: at.span, strip })) gl.uniform1f(places[name], value);
+  for (const [name, value] of Object.entries({ time, power: POWER, swell, span: at.span })) gl.uniform1f(places[name], value);
   colors.forEach((color, i) => gl.uniform3fv(places[["deep", "middle", "bright"][i]], color));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
