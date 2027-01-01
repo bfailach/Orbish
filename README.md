@@ -156,7 +156,6 @@ windows/      The current app (Electron and plain JavaScript)
 ├── web/      Interface, lessons, stories and prompts
 ├── test/     Unit, screen and window tests
 └── *.mjs     Window, local server, voices, listening and tones
-android/      The first version, still named Trevoci; needs a Claude API key
 tools/        Scripts that make the images of this page
 docs/images/  Those images
 ```
