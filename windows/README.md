@@ -236,6 +236,9 @@ The screen and window tests need port 11434, so stop Ollama first.
 
 ## Voices and licenses
 
+Orbish itself is free software under the GNU Affero General Public License, version 3
+(`LICENSE`, or `LICENSE.txt` in the zip). Its source is at <https://github.com/bfailach/Orbish>.
+
 The voices are downloaded from the releases of
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and are not part of this
 repository. The library itself comes from npm, at the version and checksum in

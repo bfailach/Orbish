@@ -4,7 +4,7 @@
 //
 //     PLAYWRIGHT=/path/to/playwright node tools/readme_art.mjs    # writes docs/images
 //
-// Requires ffmpeg. tools/readme_demo.mjs records the film and the screens.
+// Requires ffmpeg. tools/readme_screens.mjs takes the screens.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
