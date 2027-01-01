@@ -113,7 +113,7 @@ leaves the list.
 
 Listening practice, among the situations too, keeps the tutor's words hidden until you answer. You can also write down
 what you heard and see what you missed; for Chinese, pinyin without tones will do. Hide text
-does the same in any conversation.
+does the same in any conversation, at once, and Show text brings the words back.
 
 After you say a Chinese sentence, Compare my tones draws the pitch of each syllable beside
 those of Orby. Say it, under a correction, does so as well. This needs listening for this PC. Orby's
