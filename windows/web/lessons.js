@@ -1,6 +1,6 @@
 // The rules of the lessons: which are open, how one is practised, and the level test.
 
-import { COURSE, COURSE_LEVELS, topicLesson } from "./course.js";
+import { COURSE, COURSE_LEVELS, phrasesIn, topicLesson } from "./course.js";
 import { LEVELS } from "./languages.js";
 import { sameWords } from "./compare.js";
 import { isReported } from "./store.js";
@@ -82,13 +82,14 @@ export function shuffled(all, chance = Math.random) {
 export function earlierPhrases(target, id, except, count = 2) {
   const finished = Object.entries(target.lessons).filter(([key, l]) => l.learned && key !== except).sort((a, b) => a[1].learned - b[1].learned);
   return finished.slice(0, count).flatMap(([key, l]) => {
-    const phrases = l.phrases ?? COURSE.find((c) => c.id === key)?.phrases[id] ?? [];
+    const lesson = COURSE.find((c) => c.id === key);
+    const phrases = l.phrases ?? (lesson ? phrasesIn(lesson, id) : []);
     return shuffled(phrases.filter((x) => !isReported(target, x.answer))).slice(0, 1);
   });
 }
 
 /**
- * First every new phrase is heard and repeated. Then all are recalled from the English, in
+ * First every new phrase is heard and repeated. Then all are recalled from their meaning, in
  * another order and mixed with earlier ones. What had to be shown comes back at the end.
  */
 export function newRun(phrases, earlier = [], chance = Math.random) {
@@ -152,7 +153,7 @@ const ENOUGH = 2; // right answers that pass a level, and wrong ones that end th
 
 /** Asks for phrases of the course, harder ones with each level passed. */
 export function newTest(id, chance = Math.random) {
-  const items = Object.fromEntries(COURSE_LEVELS.map((level) => [level, shuffled(COURSE.filter((l) => l.level === level).flatMap((l) => l.phrases[id]), chance)]));
+  const items = Object.fromEntries(COURSE_LEVELS.map((level) => [level, shuffled(COURSE.filter((l) => l.level === level).flatMap((l) => phrasesIn(l, id)), chance)]));
   return { items, level: COURSE_LEVELS[0], asked: 0, right: 0, wrong: 0, result: null };
 }
 

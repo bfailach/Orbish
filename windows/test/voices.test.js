@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchModel, prepare, wav } from "../voices.mjs";
+import { fetchModel, prepare, trim, wav } from "../voices.mjs";
 
 // A tar.bz2 with pack/a.txt and pack/lib/b.txt, holding "a" and "b".
 const packed = Buffer.from("QlpoOTFBWSZTWeapx08AAJF7gMmAAAJAAf2AEQB4LF5ACAggAHISpGmhiANNA9TagkiU/VBtTTNTTyjJg41LgdAFavCSEYYfyhcFC8mdw8MJA4DKc83bEgFAwItaQjzOKDGNYJOW7EmDj6hMa33YRCzx7igopQUxLhjA/F3JFOFCQ5qnHTw=", "base64");
@@ -34,4 +34,12 @@ test("a WAV file holds the samples it was given", () => {
   assert.equal(file.length, 50);
   assert.equal(file.readUInt32LE(24), 24000);
   assert.deepEqual([44, 46, 48].map((at) => file.readInt16LE(at)), [0, 32767, -32767]);
+});
+
+test("the silence around the words is cut, and a sentence keeps its pause", () => {
+  const sound = new Float32Array(3000); // three seconds, with words in the middle one
+  sound.fill(0.5, 1000, 2000);
+  assert.equal(trim(sound, 1000).length, 50 + 1000 + 300);
+  assert.equal(trim(sound.subarray(980, 2100), 1000).length, 20 + 1000 + 100);
+  assert.equal(trim(new Float32Array(500), 1000).length, 500);
 });

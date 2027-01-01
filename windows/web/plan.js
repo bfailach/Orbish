@@ -1,8 +1,9 @@
 // The plan of a day: what is due, what comes next, and talking for the rest of the time.
 
-import { COURSE, topicText } from "./course.js";
+import { COURSE, topicName } from "./course.js";
 import { nextLesson, findLesson } from "./lessons.js";
 import { dueCards, dueMistakes, localDay } from "./store.js";
+import { tr } from "./texts.js";
 
 const CARD = 0.25; // minutes that a card takes
 const MISTAKE = 4;
@@ -47,13 +48,13 @@ export function tick(plan, kind, { lesson, amount = 1 } = {}) {
 }
 
 export function planText(item, topics) {
-  const title = item.lesson && findLesson(item.lesson, topics)?.title;
+  const title = item.lesson && tr(findLesson(item.lesson, topics)?.title ?? "");
   return {
-    cards: () => (item.done ? "Cards reviewed" : `Review ${item.count} ${item.count === 1 ? "card" : "cards"}`),
-    mistake: () => `Practise: ${item.pattern}`,
-    learn: () => `Learn: ${title}`,
-    use: () => `Use it: ${title}`,
-    talk: () => (item.topic ? `Talk about ${topicText(item.topic)}` : "Talk about anything"),
+    cards: () => (item.done ? tr`Cards reviewed` : item.count === 1 ? tr`Review 1 card` : tr`Review ${item.count} cards`),
+    mistake: () => tr`Practise: ${item.pattern}`,
+    learn: () => tr`Learn: ${title}`,
+    use: () => tr`Use it: ${title}`,
+    talk: () => (item.topic ? tr`Talk about ${topicName(item.topic)}` : tr`Talk about anything`),
   }[item.kind]();
 }
 
