@@ -1,7 +1,7 @@
 {
   "name": "orbish",
   "productName": "Orbish",
-  "version": "0.24.0",
+  "version": "0.24.2",
   "private": true,
   "type": "module",
   "main": "main.mjs",
