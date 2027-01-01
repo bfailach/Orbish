@@ -12,7 +12,7 @@ const [, , out] = process.argv;
 const PAGE = "http://localhost:47813";
 
 /** What a recap adds when Orby talked as itself. */
-const LEARNED = { memory: "The learner told the tutor about <noodles>.", new_facts: ["Likes noodles."], outdated: [], ask_next: ["Is going to cook on Saturday."] };
+const LEARNED = { memory: "The learner told the tutor about <noodles>.", told: "You told Orby about <noodles>.", new_facts: ["Likes noodles."], outdated: [], plans: ["Is going to cook on Saturday."] };
 const TURNS = [
   { reply: "你好！我刚下班，饿死了。", question: "你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
   { reply: "面条很好！", question: "辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy? Yes.", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
@@ -490,6 +490,8 @@ await page.fill('[data-submit="addFact"] input', "Has a <dog>");
 await page.press('[data-submit="addFact"] input', "Enter");
 await page.click('[data-do="changeFact"][data-arg="0"]');
 await shot("15-memory");
+// What the learner did stands right under what Orby remembers.
+assert.equal(await page.evaluate(() => document.querySelector("#memory + .pane h2").textContent), "What you did");
 await page.fill("#fact", "Likes soup.");
 await page.press("#fact", "Enter");
 const memory = () => page.evaluate(async () => (await import("/store.js")).state.memory);

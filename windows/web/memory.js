@@ -14,7 +14,7 @@ const ABOUT_KNOWN = 0.35; // how often a conversation begins with something know
 
 export const emptyMemory = () => ({
   facts: [], // what is lasting about the learner, as short sentences, oldest first
-  talks: [], // conversations with the tutor itself: { at, id (the language), memory, told (the same for the learner, if not in English) }
+  talks: [], // conversations with the tutor itself: { at, id (the language), memory, told (the same, addressed to the learner) }
   ahead: [], // what to ask about next time: { at, text }
   begun: [], // what conversations began with, oldest first
 });
@@ -119,7 +119,7 @@ export function addFact(memory, text) {
 }
 
 /** Takes over what a recap found. `known` are the facts as the model saw them, which it counts from 1. */
-export function learn(memory, { memory: text, told, new_facts: found, outdated, ask_next: ahead }, { at, id, known }) {
+export function learn(memory, { memory: text, told, new_facts: found, outdated, plans: ahead }, { at, id, known }) {
   const wrong = outdated.map((n) => known[n - 1]);
   memory.facts = memory.facts.filter((x) => !wrong.includes(x));
   const added = found.filter((x) => addFact(memory, x));
