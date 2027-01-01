@@ -5,7 +5,8 @@ import { makePlan, newClock, planText, tick, touch } from "./plan.js";
 import { treeView } from "./tree.js";
 import { ENOUGH, STORIES, STORY_LEVELS, inLanguage, nextStory, script, storiesFor, storyLevel } from "./stories.js";
 import * as store from "./store.js";
-import { MODELS, OPENING, TutorError, check, checkTold, downloadHearing, downloadModel, downloadVoices, complicationNote, helpTelling, inventEncounter, judge, lastSpeed, partialField, partialReply, performance as modelPerformance, status, systemPrompt, translate, tutorTurn, warm, weighTold, writeExercises, writePhrases, writeRecap } from "./tutor.js";
+import { addFact, asItself, beginning, change, forget, hasBegun, learn } from "./memory.js";
+import { MODELS, TutorError, check, checkTold, downloadHearing, downloadModel, downloadVoices, complicationNote, helpTelling, inventEncounter, judge, lastSpeed, partialField, partialReply, performance as modelPerformance, status, systemPrompt, translate, tutorTurn, warm, weighTold, writeExercises, writePhrases, writeRecap } from "./tutor.js";
 import { amend, caught, compare, units } from "./compare.js";
 import { addExercises, isOver, isPassed, newDrill, nextExercise, setVerdict } from "./drill.js";
 import { whoReturns } from "./encounters.js";
@@ -515,7 +516,7 @@ function aim() {
 }
 
 /** Memories are kept in the third person, for the model. On screen they speak to the learner. */
-const toYou = (memory) => memory.replace(/(^|[.!?] )?\bthe learner('s)?\b/gi, (_, start, of) => (start === undefined ? "" : start) + (start === undefined ? "y" : "Y") + (of ? "our" : "ou"));
+const toYou = (memory) => memory.replace(/\bthe tutor\b/gi, NAME).replace(/(^|[.!?] )?\bthe learner('s)?\b/gi, (_, start, of) => (start === undefined ? "" : start) + (start === undefined ? "y" : "Y") + (of ? "our" : "ou"));
 
 const isHidden = (item) => talk.hide && !item.shown;
 
@@ -707,7 +708,8 @@ function recapScreen() {
   const { lesson, passed, opened } = recap;
   return `${top}${poster(!lesson ? "Well said" : passed ? "Lesson complete" : "Almost there", stage("idle", lesson && !passed ? "calm" : "proud"), `${opened?.length ? `<p><span class="tag">Unlocked</span>${esc(opened.join(", "))}</p>` : lesson && !passed ? "<p>The aim was not reached yet, so the lesson stays open.</p>" : ""}<div class="recap">
     <div class="pane"><h2>Went well</h2><p>${esc(r.went_well)}</p><p class="soft">${esc(r.summary)}</p></div>
-    <div class="pane"><h2>Next time</h2><p>${esc(r.next_focus)}</p>${r.memory ? `<p class="soft">What ${esc(recap.person.name)} will remember: ${esc(toYou(r.memory))}</p>` : ""}</div>
+    <div class="pane"><h2>Next time</h2><p>${esc(r.next_focus)}</p>${r.memory && recap.person ? `<p class="soft">What ${esc(recap.person.name)} will remember: ${esc(toYou(r.memory))}</p>` : ""}</div>
+    ${recap.added ? `<div class="pane"><h2>${NAME} will remember</h2>${r.memory.trim() ? `<p>${esc(toYou(r.memory))}</p>` : ""}${recap.added.length ? `<ul>${recap.added.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<p class="small soft">You can change this in Progress.</p></div>` : ""}
     ${r.cards.length ? `<div class="pane"><h2>New cards</h2><ul>${r.cards.map((c) => `<li><b lang="${current().speech}">${esc(c.front)}</b> ${c.pinyin ? `<span class="pinyin">${esc(c.pinyin)}</span>` : ""} <span class="soft">${esc(c.back)}</span></li>`).join("")}</ul></div>` : ""}</div>
     <div class="row">${lesson && !passed ? `<button class="quiet" data-do="useLesson" data-arg="${lesson}">Try the situation again</button>` : ""}${lesson ? `<button class="primary" data-do="go" data-arg="lessons">To the lessons</button>` : `<button class="primary" data-do="go" data-arg="home">Done</button>`}</div>`)}`;
 }
@@ -811,9 +813,31 @@ function progressScreen() {
     <div class="figures"><p><b>${days}</b>${days === 1 ? "day" : "days"} in a row</p><p><b>${store.minutesSince(p, 7)}</b>minutes this week</p><p><b>${p.cards.filter((c) => c.streak >= 3).length}</b>words settled</p>${stage("idle", days ? "proud" : "calm")}</div>
     <div class="columns"><div class="pane"><h2>Keeps going wrong</h2>${p.mistakes.length ? `<ul>${p.mistakes.map((m, i) => `<li><b>${esc(m.pattern)}</b><br><span class="amended">${amended(m.said, m.better)}</span><br>${m.passed ? `<span class="soft small">Passed ${m.passed} of ${store.PASSES} times</span><br>` : ""}<button class="link" data-do="practiseThis" data-arg="${i}">Practise this</button></li>`).join("")}</ul>` : `<p class="soft">No recurring mistakes recorded.</p>`}
       ${p.settled.length ? `<h2 class="later">Put right</h2><ul>${p.settled.slice(-10).reverse().map((m) => `<li><b>${esc(m.pattern)}</b> <span class="soft small">${store.localDay(m.at)}</span><br>${esc(m.better)}</li>`).join("")}</ul>` : ""}</div>
-    <div class="pane"><h2>What ${current().tutor} remembers</h2>${p.facts.length ? `<ul>${p.facts.map((f, i) => `<li class="row"><span class="grow">${esc(f)}</span><button class="danger" data-do="forget" data-arg="${i}">Forget</button></li>`).join("")}</ul>` : `<p class="soft">Nothing yet.</p>`}</div>
+    <div class="pane" id="memory">${memoryView()}</div>
     <div class="pane"><h2>People you have met</h2>${p.people.length ? `<ul>${p.people.map((who, i) => `<li><b>${esc(who.name)}</b>, ${esc(who.role)}<br><span class="soft">${esc(toYou(who.met.at(-1).memory))}</span><div class="row"><button class="link" data-do="meetAgain" data-arg="${i}">Meet again</button><button class="danger" data-do="forgetPerson" data-arg="${i}">Forget</button></div></li>`).join("")}</ul>` : `<p class="soft">Nobody yet. Random encounters bring them.</p>`}</div>
     <div class="pane"><h2>What you did</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(s.title)}</b> <span class="soft small">${store.localDay(s.at)}, ${Math.max(1, Math.round(s.minutes))} min</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">None yet.</p>`}</div></div></div></div>`;
+}
+
+let changing = null; // the place of the fact that is being changed
+
+/** What Orby remembers, to look at, put right and forget. Facts and plans count in every language. */
+function memoryView() {
+  const { facts, talks, ahead } = store.state.memory;
+  const gone = (kind, i) => `<button class="danger" data-do="forget" data-arg="${kind} ${i}">Forget</button>`;
+  const fact = (f, i) => (i === changing
+    ? `<li><form class="type" data-submit="changeFact"><input id="fact" name="fact" maxlength="200" value="${esc(f)}" aria-label="What ${NAME} remembers" autocomplete="off"><button class="quiet">Save</button></form></li>`
+    : `<li class="row"><span class="grow">${esc(f)}</span><button class="link" data-do="changeFact" data-arg="${i}">Change</button>${gone("facts", i)}</li>`);
+  const part = (title, items) => (items.length ? `<h2 class="later">${title}</h2><ul>${items.join("")}</ul>` : "");
+  const dated = (kind) => ({ x, i }) => `<li class="row"><span class="grow">${esc(toYou(x.text))} <span class="soft small">${store.localDay(x.at)}</span></span>${gone(kind, i)}</li>`;
+  return `<h2>What ${NAME} remembers</h2>${facts.length ? `<ul>${facts.map(fact).join("")}</ul>` : `<p class="soft">Nothing about you yet. ${NAME} learns it when you just talk, or you can write it here.</p>`}
+    <form class="type" data-submit="addFact"><input name="fact" maxlength="200" placeholder="Plays the guitar" aria-label="Something ${NAME} should know about you" autocomplete="off"><button class="quiet">Add</button></form>
+    ${part(`${NAME} will ask about`, ahead.map((x, i) => ({ x, i })).map(dated("ahead")))}
+    ${part("Your conversations", talks.map((x, i) => ({ x, i })).filter(({ x }) => x.id === store.state.current).slice(-5).reverse().map(dated("talks")))}`;
+}
+
+function remembered() {
+  store.save();
+  $("#memory").innerHTML = memoryView();
 }
 
 function settingsScreen() {
@@ -984,10 +1008,12 @@ async function surprise(wish = {}) {
 }
 
 function startTalk(scene, hide = false) {
+  const start = beginning(store.state.memory, scene, store.state.topics);
   talk = {
+    start,
     scene,
-    system: systemPrompt(store.state.current, { ...store.lang(), topics: store.state.topics, ...(scene.level && { level: scene.level }) }, scene),
-    messages: [{ role: "user", content: OPENING }],
+    system: systemPrompt(store.state.current, { ...store.learner(), memory: store.state.memory, ...(scene.level && { level: scene.level }) }, scene),
+    messages: [{ role: "user", content: start.message }],
     lines: [],
     mood: "thinking",
     face: "calm", // what the tutor feels, one of the faces in stage.js
@@ -1040,6 +1066,7 @@ const recordOf = ({ scene, startedAt, clock, done, lines }) => ({
   title: scene.title,
   done,
   ...(scene.lesson && { lesson: scene.lesson, aim: scene.goal }),
+  self: asItself(scene),
   person: scene.person && { name: scene.person.name, role: scene.person.role },
   turns: lines.map((x) => ({ who: x.who === "me" ? "learner" : "tutor", text: x.text, fix: x.fix })),
 });
@@ -1211,6 +1238,7 @@ async function answer(text, recording) {
     x.shown = true;
     if (x.fix) x.fix.open = true;
   }
+  if (!answers(t)) hasBegun(store.state.memory, t.start);
   t.lines.push({ who: "me", text, recording });
   keepTalk(t);
   setMood("thinking");
@@ -1330,10 +1358,14 @@ function finishRecap(entry) {
 
 async function writeDownRecap(mine, p, asking) {
   const { entry } = mine;
+  // Before 0.26 it was not kept whether the tutor talked as itself.
+  const self = entry.self ?? (!entry.lesson && !entry.person && SCENES.some((s) => asItself(s) && (s.id === entry.sceneId || s.title === entry.title)));
+  const known = [...store.state.memory.facts];
   try {
     const result = await writeRecap({
       ...asking,
-      profile: p,
+      self,
+      profile: { ...p, facts: known },
       scene: { title: entry.title ?? SCENES.find((s) => s.id === entry.sceneId).title, aim: entry.passed ? undefined : entry.aim }, // before 0.8.0 only the id was kept
       person: entry.person,
       turns: entry.turns,
@@ -1341,7 +1373,7 @@ async function writeDownRecap(mine, p, asking) {
     if (store.state.languages[asking.id] !== p) throw new Error("the data was replaced");
     store.updateMistakes(p, result.mistakes, asking.id);
     if (entry.person) store.remember(p, entry.person, { at: entry.at, title: entry.title, memory: result.memory });
-    p.facts = result.facts;
+    if (self) mine.added = learn(store.state.memory, result, { at: entry.at, id: asking.id, known });
     p.focus = result.next_focus;
     store.addCards(p, result.cards);
     const session = p.sessions.find((s) => s.at === entry.at);
@@ -1764,7 +1796,7 @@ async function phrasesOf(lesson, signal) {
   if (lesson.phrases) return lesson.phrases[store.state.current];
   const kept = p.lessons[lesson.id]?.phrases;
   if (kept) return kept;
-  const phrases = usable(await writePhrases({ ...request(signal), profile: p, lesson }), store.state.current);
+  const phrases = usable(await writePhrases({ ...request(signal), profile: store.learner(p), lesson }), store.state.current);
   if (!phrases) throw new TutorError("The model wrote too few usable phrases.");
   p.lessons[lesson.id] = { ...p.lessons[lesson.id], phrases };
   store.save();
@@ -2183,6 +2215,7 @@ const actions = {
       dressUp();
     }
     eraseArmed = false;
+    changing = null;
     go(id);
     if (id === "settings") {
       checkEngine();
@@ -2501,10 +2534,16 @@ const actions = {
     }
     render();
   },
-  forget: (i) => {
-    store.lang().facts.splice(i, 1);
-    store.save();
-    render();
+  forget: (what) => {
+    const [kind, i] = what.split(" ");
+    forget(store.state.memory, kind, Number(i));
+    changing = null;
+    remembered();
+  },
+  changeFact: (i) => {
+    changing = Number(i);
+    $("#memory").innerHTML = memoryView();
+    $("#fact").focus();
   },
   tryVoice: () => hear(current().hello),
   report: async () => {
@@ -2565,6 +2604,16 @@ const actions = {
 };
 
 const submits = {
+  addFact: (data) => {
+    addFact(store.state.memory, data.get("fact"));
+    remembered();
+    $('[data-submit="addFact"] input').focus();
+  },
+  changeFact: (data) => {
+    change(store.state.memory, changing, data.get("fact"));
+    changing = null;
+    remembered();
+  },
   told: (data) => {
     const text = data.get("typed").trim();
     if (!text) return;
