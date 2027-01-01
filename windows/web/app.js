@@ -526,7 +526,7 @@ function aim() {
 }
 
 /** Memories are kept in the third person, for the model. On screen they speak to the learner. */
-const toYou = ({ memory, told }) => told || memory.replace(/\bthe tutor\b/gi, NAME).replace(/(^|[.!?] )?\bthe learner('s)?\b/gi, (_, start, of) => (start === undefined ? "" : start) + (start === undefined ? "y" : "Y") + (of ? "our" : "ou"));
+const toYou = ({ memory, told }) => told || memory.replace(/\bthe tutor\b/gi, NAME).replace(/\b(t)he learner('s)?\b/gi, (_, t, of) => (t === "T" ? "You" : "you") + (of ? "r" : ""));
 
 const isHidden = (item) => talk.hide && !item.shown;
 
@@ -821,11 +821,11 @@ function progressScreen() {
   const days = store.streak();
   return `${nav()}<div class="page"><div class="wide"><h1>${tr`Progress`}</h1>
     <div class="figures"><p>${strong(days)}${days === 1 ? tr`day in a row` : tr`days in a row`}</p><p><b>${store.minutesSince(p, 7)}</b>${tr`minutes this week`}</p><p><b>${p.cards.filter((c) => c.streak >= 3).length}</b>${tr`words settled`}</p>${stage("idle", days ? "proud" : "calm")}</div>
-    <div class="columns"><div class="pane"><h2>${tr`Keeps going wrong`}</h2>${p.mistakes.length ? `<ul>${p.mistakes.map((m, i) => `<li><b>${esc(m.pattern)}</b><br><span class="amended">${amended(m.said, m.better)}</span><br>${m.passed ? `<span class="soft small">${tr`Passed ${m.passed} of ${store.PASSES} times`}</span><br>` : ""}<button class="link" data-do="practiseThis" data-arg="${i}">${tr`Practise this`}</button></li>`).join("")}</ul>` : `<p class="soft">${tr`No recurring mistakes recorded.`}</p>`}
+    <div class="columns"><div class="pile"><div class="pane"><h2>${tr`Keeps going wrong`}</h2>${p.mistakes.length ? `<ul>${p.mistakes.map((m, i) => `<li><b>${esc(m.pattern)}</b><br><span class="amended">${amended(m.said, m.better)}</span><br>${m.passed ? `<span class="soft small">${tr`Passed ${m.passed} of ${store.PASSES} times`}</span><br>` : ""}<button class="link" data-do="practiseThis" data-arg="${i}">${tr`Practise this`}</button></li>`).join("")}</ul>` : `<p class="soft">${tr`No recurring mistakes recorded.`}</p>`}
       ${p.settled.length ? `<h2 class="later">${tr`Put right`}</h2><ul>${p.settled.slice(-10).reverse().map((m) => `<li><b>${esc(m.pattern)}</b> <span class="soft small">${store.localDay(m.at)}</span><br>${esc(m.better)}</li>`).join("")}</ul>` : ""}</div>
-    <div class="pane" id="memory">${memoryView()}</div>
-    <div class="pane"><h2>${tr`People you have met`}</h2>${p.people.length ? `<ul>${p.people.map((who, i) => `<li><b>${esc(who.name)}</b>, ${esc(who.role)}<br><span class="soft">${esc(toYou(who.met.at(-1)))}</span><div class="row"><button class="link" data-do="meetAgain" data-arg="${i}">${tr`Meet again`}</button><button class="danger" data-do="forgetPerson" data-arg="${i}">${tr`Forget`}</button></div></li>`).join("")}</ul>` : `<p class="soft">${tr`Nobody yet. Random encounters bring them.`}</p>`}</div>
-    <div class="pane"><h2>${tr`What you did`}</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(tr(s.title))}</b> <span class="soft small">${store.localDay(s.at)}, ${tr`${Math.max(1, Math.round(s.minutes))} min`}</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">${tr`None yet.`}</p>`}</div></div></div></div>`;
+    <div class="pane"><h2>${tr`People you have met`}</h2>${p.people.length ? `<ul>${p.people.map((who, i) => `<li><b>${esc(who.name)}</b>, ${esc(who.role)}<br><span class="soft">${esc(toYou(who.met.at(-1)))}</span><div class="row"><button class="link" data-do="meetAgain" data-arg="${i}">${tr`Meet again`}</button><button class="danger" data-do="forgetPerson" data-arg="${i}">${tr`Forget`}</button></div></li>`).join("")}</ul>` : `<p class="soft">${tr`Nobody yet. Random encounters bring them.`}</p>`}</div></div>
+    <div class="pile"><div class="pane" id="memory">${memoryView()}</div>
+    <div class="pane"><h2>${tr`What you did`}</h2>${p.sessions.length ? `<ul>${p.sessions.slice(-10).reverse().map((s) => `<li><b>${esc(tr(s.title))}</b> <span class="soft small">${store.localDay(s.at)}, ${tr`${Math.max(1, Math.round(s.minutes))} min`}</span>${s.summary ? `<br>${esc(s.summary)}` : ""}</li>`).join("")}</ul>` : `<p class="soft">${tr`None yet.`}</p>`}</div></div></div></div></div>`;
 }
 
 let changing = null; // the place of the fact that is being changed

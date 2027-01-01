@@ -8,7 +8,7 @@ import { partialReply } from "../web/tutor.js";
 const DAY = 86_400_000;
 const NOW = new Date(2027, 0, 1, 20).getTime();
 const [free, order] = SCENES;
-const found = (more) => ({ memory: "", new_facts: [], outdated: [], ask_next: [], ...more });
+const found = (more) => ({ memory: "", new_facts: [], outdated: [], plans: [], ...more });
 
 test("conversations do not begin alike until everything has been used", () => {
   const memory = emptyMemory();
@@ -26,7 +26,7 @@ test("conversations do not begin alike until everything has been used", () => {
 
 test("Orby asks once how something went, and not on the day it was told", () => {
   const memory = emptyMemory();
-  learn(memory, found({ ask_next: ["The learner was going to paint the kitchen."] }), { at: NOW - 2 * DAY, id: "it", known: [] });
+  learn(memory, found({ plans: ["The learner was going to paint the kitchen."] }), { at: NOW - 2 * DAY, id: "it", known: [] });
   assert.equal(beginning(memory, free, [], NOW - 2 * DAY).next, undefined);
   const start = beginning(memory, free, [], NOW);
   assert.match(start.message, /2 days ago: "The learner was going to paint the kitchen/);
@@ -94,5 +94,6 @@ test("a question that the model repeats in English is said once", () => {
   const raw = (question) => JSON.stringify({ reply: "Ciao!", question });
   assert.equal(partialReply(raw("Suoni molto? Do you play a lot?")).value, "Ciao! Suoni molto?");
   assert.equal(partialReply(raw("你喜欢吗？ Do you?")).value, "Ciao! 你喜欢吗？");
+  assert.equal(partialReply(JSON.stringify({ reply: "Bello, ma che cosa costruisci?", question: "Che cosa costruisci?" })).value, "Bello, ma che cosa costruisci?");
   assert.equal(partialReply(raw("Racconta.")).value, "Ciao! Racconta.");
 });

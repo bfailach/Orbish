@@ -3,7 +3,7 @@
 // each turn is two requests: the tutor's reply, then a check of the learner's
 // sentence while the reply is being spoken.
 
-import { LANGUAGES, LEVELS } from "./languages.js";
+import { LANGUAGES, LEVELS, NAME } from "./languages.js";
 import { topicText } from "./course.js";
 import { sameWords } from "./compare.js";
 import { complicationAfter, ingredients } from "./encounters.js";
@@ -57,7 +57,7 @@ const recapSchema = (chinese, person, aim, self, told) =>
     next_focus: text,
     cards: list(object({ front: text, ...(chinese && { pinyin: text }), back: text, example: text }), 6),
     ...((person || self) && { memory: text, ...(told && { told: text }) }),
-    ...(self && { new_facts: list(text, 6), outdated: list({ type: "integer" }, 4), ask_next: list(text, 2) }),
+    ...(self && { plans: list(text, 2), new_facts: list(text, 6), outdated: list({ type: "integer" }, 4) }),
     ...(aim && { reached: { type: "boolean" } }),
   });
 
@@ -224,7 +224,7 @@ const oneQuestion = (text) => text.match(/^[^?？]*[?？]["'”’»)]*/)?.[0] ?
 
 /** What the tutor says, from the two fields it is written in. The question may have been put in both. */
 const spoken = (reply, question) => joined(reply, oneQuestion(question));
-const joined = (reply, question) => (!question.trim() || reply.includes(question.trim()) ? reply : reply.trim() ? reply.trimEnd() + (/\p{Script=Han}/u.test(reply) ? "" : " ") + question.trim() : question);
+const joined = (reply, question) => (!question.trim() || reply.toLowerCase().includes(question.trim().toLowerCase()) ? reply : reply.trim() ? reply.trimEnd() + (/\p{Script=Han}/u.test(reply) ? "" : " ") + question.trim() : question);
 
 /** What the tutor says, out of JSON that may still be arriving. Null before the first word. */
 export function partialReply(json) {
@@ -397,12 +397,12 @@ export function writeRecap({ id, profile, scene, person, self, turns, ...options
     "next_focus: one concrete thing to practise next time.",
     ...(person ? [`memory: one or two short sentences in English on how it ended between the learner and ${person.name}, and what ${person.name} will remember about the learner: a promise, a favour, a quarrel, something they told. Write in the past tense and call them ${person.name} and the learner.${helper(id) === "en" ? "" : ` told: the same in ${help(id).name}, addressed to the learner as ${help(id).you}.`}`] : []),
     ...(self ? [
-      `memory: one or two short sentences in English on what you, the tutor, will remember of this conversation: what it was about, the most telling detail, and anything you told about yourself or promised. Write in the past tense, and call them the tutor and the learner, who is they.${helper(id) === "en" ? "" : ` told: the same in ${help(id).name}, addressed to the learner as ${help(id).you}.`}`,
+      `memory: one or two short sentences in English on what you, the tutor, will remember of this conversation: what it was about, the most telling detail, and anything you told about yourself or promised. Write in the past tense, and call them the tutor and the learner, who is they. told: the same in ${help(id).name}, addressed to the learner as ${help(id).you}, with ${NAME} for the tutor.`,
+      `plans: what the learner said they are going to do, or are waiting for, after this conversation, so that you can ask how it went. One ${help(id).name} sentence for each, in the pattern "Is going to ... with ... on ...", with the day and the people they named. Empty if they told of none.`,
       // No examples here: a small model once took one over as a fact about the learner.
-      `new_facts: lasting facts that the learner stated about themselves and that are not in the record yet, such as their name, people and animals in their life, home, work and hobbies, as short ${help(id).name} sentences that start with the verb. What happened on one day or how they feel now does not last, so leave it out. Only what the learner said counts, not what the tutor said or guessed. Empty if there is nothing new.`,
+      `new_facts: lasting facts that the learner stated about themselves and that are not in the record yet, such as their name, people and animals in their life, home, work and hobbies, as short ${help(id).name} sentences that start with the verb. What happened on one day or how they feel now does not last, so leave it out, and plans too. Only what the learner said counts, not what the tutor said or guessed. Empty if there is nothing new.`,
       "outdated: the numbers of the facts in the record that the learner has now said to be wrong or no longer true. Usually empty.",
-      `ask_next: what a friend would ask about next time, because it was still to come or unfinished for the learner when the conversation ended, as short ${help(id).name} sentences that start with the verb. Name the day if the learner did. Only plans and events that the learner told about. Usually empty.`,
-      "Leave health, money, religion, politics and other sensitive matters out of memory, new_facts and ask_next.",
+      "Leave health, money, religion, politics and other sensitive matters out of memory, plans and new_facts.",
     ] : []),
     ...(scene.aim ? [`reached: true only if the transcript shows that the learner themselves achieved all of this: ${scene.aim}`] : []),
     `cards: three to six useful words or short phrases from the transcript, not trivial for their level. front is in ${languageName(id)}, back is its ${help(id).name} meaning, example is one short sentence in ${languageName(id)}.${chinese ? " pinyin is the tone-marked pinyin of front." : ""}`,
@@ -412,7 +412,7 @@ export function writeRecap({ id, profile, scene, person, self, turns, ...options
   const fixes = turns.filter((t) => t.fix).map((t) => `"${t.fix.said}" should be "${t.fix.better}": ${t.fix.why}`).join("\n");
   return ask({
     ...options,
-    schema: recapSchema(chinese, person, scene.aim, self, helper(id) !== "en"),
+    schema: recapSchema(chinese, person, scene.aim, self, self || helper(id) !== "en"),
     length: 2000,
     messages: [
       { role: "system", content: system },
