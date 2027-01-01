@@ -11,7 +11,7 @@ first. Its folder can be deleted afterwards.
 
 ## Set up
 
-1. Update the graphics driver with AMD Software: Adrenalin Edition.
+1. Update the driver of your graphics card, with the program of its maker.
 2. Install Ollama from <https://ollama.com/download/windows>. No account is needed.
 3. Open `Orbish-Setup.exe` and press Install. It needs no administrator rights. Windows may ask
    you to confirm, because the file came from the internet and is not signed.
@@ -130,7 +130,7 @@ Settings switches the sounds and the movement off.
 
 - **Answers are slow.** Settings, Performance says how many of the model's layers run on
   the graphics card and how long the last reply took. If some layers run on the processor,
-  close games and other programs that use the card, update the AMD driver and Ollama, and
+  close games and other programs that use the card, update its driver and Ollama, and
   restart the PC, or choose the smaller model. Do not rely on `ollama ps`: with a model that
   has a helper model, it can say 100% GPU when that is not so.
 - **There is no microphone button.** Download listening for this PC, offered on the first
@@ -141,12 +141,14 @@ Settings switches the sounds and the movement off.
   attempt to listen ended.
 - **A language stays silent.** In Settings, download Orby's own voices. No Windows
   voice is needed.
+- **The window stopped.** Choose Try again. A conversation is saved after every answer.
 - **Orbish does not open.** The reason is in `%LOCALAPPDATA%\Orbish\log.txt`.
 
 ## What leaves this PC
 
 Nothing you say or write does, nor what the tutors answer. The internet is only used to download
-the language model, the voices and the recognizers.
+the language model, the voices and the recognizers. Up to version 0.26.1 the window also asked Google for
+a spelling dictionary when it started, which Orbish never used. It sent nothing of yours.
 
 Learning data is in `%APPDATA%\Orbish\data.json`. The folder `copies` beside it keeps the data
 of the last seven days on which you used Orbish. In Settings you can go back to a copy, or save a

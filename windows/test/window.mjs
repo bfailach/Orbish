@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,5 +93,27 @@ await page.evaluate(() => void (location.href = "http://127.0.0.1:11434/api/vers
 await page.waitForTimeout(300);
 assert.equal(await app.evaluate(({ BrowserWindow }) => new URL(BrowserWindow.getAllWindows()[0].webContents.getURL()).origin), PAGE);
 await close(app);
+
+// If what draws the window stops, it can be shown again. Playwright does not survive that, so Orbish runs without it.
+const watch = join(home, "watch.cjs");
+writeFileSync(watch, `
+const { app, dialog } = require("electron");
+let asked = 0;
+dialog.showMessageBoxSync = () => (asked++, 0); // Try again
+app.on("web-contents-created", (_, page) => {
+  page.once("did-finish-load", () => {
+    page.once("did-finish-load", () => app.exit(asked === 1 ? 0 : 2));
+    page.forcefullyCrashRenderer();
+  });
+});
+setTimeout(() => app.exit(3), 20000);
+`);
+assert.equal(await new Promise((resolve) => spawn(electron, ["-r", watch, `--log-net-log=${join(home, "net.json")}`, ...args], { env, stdio: "ignore" }).on("exit", resolve)), 0);
+assert.match(readFileSync(join(home, "Orbish", "log.txt"), "utf8"), /The window stopped: /);
+
+// Starting Orbish contacts nothing beyond this PC.
+const hosts = [...readFileSync(join(home, "net.json"), "utf8").matchAll(/"(?:https?|wss?):\/\/([^"/:\s]+)/g)].map(([, host]) => host);
+assert.deepEqual([...new Set(hosts)].filter((host) => !["localhost", "127.0.0.1"].includes(host)), []);
+assert.ok(hosts.includes("localhost"));
 ollama.close();
 console.log("Window checks passed");

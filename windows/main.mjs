@@ -162,12 +162,21 @@ function openWindow() {
     if (ask(`Orbish could not be shown (${description}).`)) window.loadURL(PAGE);
     else window.close();
   });
+  // It can run out of memory while the language model fills the graphics card.
+  window.webContents.on("render-process-gone", (_, { reason }) => {
+    if (closing || reason === "clean-exit") return;
+    log.write(`The window stopped: ${reason}\n`);
+    if (ask("The window of Orbish stopped unexpectedly. What you learned is saved.")) window.reload();
+    else window.close();
+  });
   window.loadURL(PAGE).catch(() => {}); // told above
 }
 
 /** The microphone, and copying a report. Never the camera. */
 function allowOnlyWhatIsNeeded() {
-  session.defaultSession.setSpellCheckerEnabled(false); // it would fetch dictionaries
+  // Switching the spelling check off is not enough: it has asked Google for a dictionary by then.
+  session.defaultSession.setSpellCheckerLanguages([]);
+  session.defaultSession.setSpellCheckerEnabled(false);
   const isOurs = (address) => URL.canParse(address) && new URL(address).origin === PAGE;
   const isNeeded = (permission, types) => permission === "clipboard-sanitized-write" || (permission === "media" && !types.includes("video"));
   session.defaultSession.setPermissionRequestHandler((_, permission, allow, { requestingUrl, mediaTypes = [] }) => allow(isOurs(requestingUrl) && isNeeded(permission, mediaTypes)));

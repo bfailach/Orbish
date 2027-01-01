@@ -62,8 +62,10 @@ Learning also earns sparks, which buy colours, faces and things to wear for Orby
 You need a Windows PC with a graphics card that can hold the language model: a download of about 8 GB, or 7 GB for the smaller one.
 
 1. Install [Ollama](https://ollama.com/download/windows), which runs the language model. No account is needed.
-2. Get **`orbish-windows-x.y.z.zip`** from the [latest release](https://github.com/bfailach/Orbish/releases/latest).
-3. Extract the whole zip into a folder where it can stay, and open `Orbish.exe` there.
+2. Get **`Orbish-Setup.exe`** from the [latest release](https://github.com/bfailach/Orbish/releases/latest), open it and press Install. It needs no administrator rights.
+3. Open Orbish from the Start menu.
+
+Releases also have a zip, for use without installing: extract all of it into a folder where it can stay, and open `Orbish.exe` there. Version 0.26.1 and earlier have only the zip.
 
 > [!NOTE]
 > The program is not code-signed yet, so Windows may warn you the first time. Choose **More info → Run anyway**. You can check the download against `SHA256SUMS.txt` in the release.
@@ -99,7 +101,7 @@ Each answer passes through three models, all of them on your PC:
 - **Thinking**: [Gemma 4](https://ollama.com/library/gemma4), through Ollama, corrects your sentence and writes Orby's reply. It runs on the graphics card.
 - **Speaking**: [Supertonic 3](https://github.com/supertone-oss-archive/supertonic) or, for Mandarin, [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) says it aloud, beginning with the first sentence while the rest is still being written.
 
-The internet is only used for the downloads. What you learn is kept in one file on your PC, with a copy for each of the last seven days you used Orbish.
+The internet is only used for the downloads, and a test checks that starting Orbish contacts nothing beyond your PC. What you learn is kept in one file on your PC, with a copy for each of the last seven days you used Orbish.
 
 > [!IMPORTANT]
 > A model of this size misses some mistakes, and sometimes corrects a sentence that was fine. No native speaker has checked the lesson phrases yet. Treat a correction as good advice, not as a rule book. The guide lists [all the limits](windows/README.md#limits) and [the studies behind the method](windows/README.md#what-the-method-rests-on).
@@ -133,7 +135,7 @@ cd Orbish/windows
 npm ci
 npm start                          # opens the app
 npm test                           # unit tests
-./package.sh <output folder>       # makes the Windows zip, in a Unix shell
+./package.sh <output folder>       # makes the installer and the zip, in a Unix shell
 ```
 
 Two more tests drive the whole interface and the real window, with stand-ins for the language model and the microphone. They need [Playwright](https://playwright.dev) and Ollama's port, so stop Ollama first:
@@ -143,7 +145,9 @@ PLAYWRIGHT=/path/to/playwright node test/screens.mjs <output folder>
 PLAYWRIGHT=/path/to/playwright node test/window.mjs <output folder>
 ```
 
-The guide says [what each file does](windows/README.md#how-it-is-put-together).
+GitHub runs all of these for every change. It also makes the Windows installer, installs it, starts Orbish and removes it again. Publishing a release whose tag is `v` and the version in `package.json` adds the files to it.
+
+The guide says [what each file does](windows/README.md#how-it-is-put-together), and the [engineering review](docs/engineering-review.md) what was checked and what was not.
 
 Where things are:
 

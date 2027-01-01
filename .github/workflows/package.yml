@@ -1,0 +1,76 @@
+# Makes the Windows installer and the zip, and tries the installer. CI calls it for every change,
+# and publishing a release calls it to add the files to that release.
+name: Windows download
+
+on:
+  workflow_call:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  make:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The release must have the version of the app
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: test "$TAG" = "v$(node -p 'require("./windows/package.json").version')"
+      - run: command -v zip || choco install zip --no-progress -y
+      - name: Make the download
+        run: mkdir out && windows/package.sh out
+      - name: Install, start and remove it
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Orbish"
+          (Start-Process out\Orbish-Setup.exe -ArgumentList /S -Wait -PassThru).ExitCode | ForEach-Object { if ($_ -ne 0) { throw "Setup ended with $_" } }
+          foreach ($file in "Orbish.exe", "Uninstall.exe", "LICENSE.txt", "resources\app\main.mjs") { if (!(Test-Path "$app\$file")) { throw "$file is missing" } }
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Orbish.lnk")) { throw "No entry in the Start menu" }
+          $version = (Get-Content windows\package.json | ConvertFrom-Json).version
+          Start-Process "$app\Orbish.exe"
+          $answer = $null
+          foreach ($try in 1..40) { try { $answer = Invoke-WebRequest http://localhost:47813/status -UseBasicParsing; break } catch { Start-Sleep 1 } }
+          if (!$answer) { Get-Content "$env:LOCALAPPDATA\Orbish\log.txt" -ErrorAction Ignore; throw "The installed Orbish did not start" }
+          if ("$($answer.Headers['X-Orbish'])" -ne $version) { throw "The installed Orbish is not $version" }
+          $answer.Content
+          if ($answer.Content -notmatch '"voices":"missing"') { throw "The speech library did not load" }
+          Get-Process Orbish | ForEach-Object { [void]$_.CloseMainWindow() }
+          foreach ($try in 1..30) { if (!(Get-Process Orbish -ErrorAction Ignore)) { break }; Start-Sleep 1 }
+          if (Get-Process Orbish -ErrorAction Ignore) { throw "Orbish did not close" }
+          New-Item -Force "$env:APPDATA\Orbish\data.json" -Value '{"version":1,"languages":{}}' | Out-Null
+          Start-Process "$app\Uninstall.exe" -ArgumentList /S -Wait
+          foreach ($try in 1..30) { if (!(Test-Path "$app\Orbish.exe")) { break }; Start-Sleep 1 }
+          if (Test-Path "$app\Orbish.exe") { throw "Orbish was not removed" }
+          if (!(Test-Path "$env:APPDATA\Orbish\data.json")) { throw "The learning data was removed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbish-windows
+          path: out
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'release'
+    needs: make
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: orbish-windows
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
