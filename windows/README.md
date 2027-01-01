@@ -53,6 +53,11 @@ or if you did not know it, the card comes back in the same review. A word on its
 Orby listens a second time for the word it expects. If it is still not sure, it asks you once to say it
 again, which does not count as a mistake. If you were right and Orby misheard, say so below the answer.
 
+Settings, Language of the app chooses between English, Italian, French and Chinese for the interface.
+The lessons, translations, corrections and recaps then use it too. If it is also the language being
+learned, these stay in English, so that no task shows its own answer. What was written before,
+such as your cards, stays as it is.
+
 Report this phrase, in lessons and in Review, sets a phrase aside that seems wrong. Settings lists the
 reported ones, copies the list and puts them back. Nothing is sent.
 
@@ -205,6 +210,8 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
   practice of a mistake), `shop.js` (the sparks: what earns them, and what they buy).
   `orb-dawn.webp` was rendered beforehand, so that the orb takes almost nothing from the
   graphics card, which the language model needs.
+  `texts.js` and the folder `texts` hold the interface in Italian, French and Chinese. English stands
+  where it is used, and `npm test` names every text that a language lacks.
   `glass.js` moves its light and outline with a small shader, `lights.js` draws the halo
   behind the screens with another, and `sounds.js` makes the
   sounds.
