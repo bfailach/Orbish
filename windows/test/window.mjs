@@ -98,17 +98,22 @@ await close(app);
 const watch = join(home, "watch.cjs");
 writeFileSync(watch, `
 const { app, dialog } = require("electron");
+const say = (...what) => console.log("window:", Date.now() - begun, ...what);
+const begun = Date.now();
 let asked = 0;
-dialog.showMessageBoxSync = () => (asked++, 0); // Try again
+dialog.showMessageBoxSync = ({ message }) => (say("asks", message), asked++, 0); // Try again
 app.on("web-contents-created", (_, page) => {
+  page.on("render-process-gone", (_, { reason }) => say("stopped", reason));
+  page.on("did-fail-load", (_, code, why) => say("did not load", code, why));
   page.once("did-finish-load", () => {
+    say("shown");
     page.once("did-finish-load", () => app.exit(asked === 1 ? 0 : 2));
     page.forcefullyCrashRenderer();
   });
 });
-setTimeout(() => app.exit(3), 20000);
+setTimeout(() => app.exit(3), 90000); // where crashes are written down, one can take long
 `);
-assert.equal(await new Promise((resolve) => spawn(electron, ["-r", watch, `--log-net-log=${join(home, "net.json")}`, ...args], { env, stdio: "ignore" }).on("exit", resolve)), 0);
+assert.equal(await new Promise((resolve) => spawn(electron, ["-r", watch, `--log-net-log=${join(home, "net.json")}`, ...args], { env, stdio: ["ignore", "inherit", "ignore"] }).on("exit", resolve)), 0);
 assert.match(readFileSync(join(home, "Orbish", "log.txt"), "utf8"), /The window stopped: /);
 
 // Starting Orbish contacts nothing beyond this PC.

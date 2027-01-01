@@ -25,7 +25,7 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: test "$TAG" = "v$(node -p 'require("./windows/package.json").version')"
-      - run: command -v zip || choco install zip --no-progress -y
+      - run: choco install zip unzip --no-progress -y
       - name: Make the download
         run: mkdir out && windows/package.sh out
       - name: Install, start and remove it

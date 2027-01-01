@@ -166,7 +166,7 @@ function openWindow() {
   window.webContents.on("render-process-gone", (_, { reason }) => {
     if (closing || reason === "clean-exit") return;
     log.write(`The window stopped: ${reason}\n`);
-    if (ask("The window of Orbish stopped unexpectedly. What you learned is saved.")) window.reload();
+    if (ask("The window of Orbish stopped unexpectedly. What you learned is saved.")) setImmediate(() => window?.reload()); // not while it is still being told
     else window.close();
   });
   window.loadURL(PAGE).catch(() => {}); // told above
