@@ -133,8 +133,9 @@ function openWindow() {
     title: "Orbish",
     icon: ICON,
     backgroundColor: "#000000",
+    // Behind its buttons the page shows through, so that its lights reach the top edge.
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#000000", symbolColor: "#a9abb3", height: STRIP },
+    titleBarOverlay: { color: "#00000000", symbolColor: "#a9abb3", height: STRIP },
     webPreferences: { spellcheck: false },
   });
   window.once("ready-to-show", () => (maximized ? window.maximize() : window.show()));
