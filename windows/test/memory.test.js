@@ -82,7 +82,7 @@ test("what older versions knew comes along, from every language", () => {
     it: { facts: ["Has a dog."], sessions: [{ ...talk, title: "Just talk", summary: "You told Orby about your dog." }, { ...talk, title: "Order lunch", summary: "You ordered." }] },
     fr: { facts: ["has a dog", "Sings."] },
   } }));
-  assert.deepEqual(store.state.memory, { ...emptyMemory(), facts: ["Has a dog.", "Sings."], talks: [{ at: 5, id: "it", text: "The learner told Orby about the learner's dog." }] });
+  assert.deepEqual(store.state.memory, { ...emptyMemory(), facts: ["Has a dog.", "Sings."], talks: [{ at: 5, id: "it", memory: "The learner told Orby about the learner's dog." }] });
   assert.equal(store.state.languages.it.facts, undefined);
   const now = store.exportData();
   store.importData(now);

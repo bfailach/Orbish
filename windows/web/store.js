@@ -36,6 +36,7 @@ const emptyLanguage = () => ({
 const empty = () => ({
   version: 1,
   current: "it",
+  tongue: "en", // the language of the app itself, from texts.js
   welcomed: false, // the first questions have been answered
   topics: [], // of interest, from course.js
   minutes: 15, // to learn each day

@@ -12,7 +12,7 @@ const [, , out] = process.argv;
 const PAGE = "http://localhost:47813";
 
 /** What a recap adds when Orby talked as itself. */
-const LEARNED = { memory: "The learner told the tutor about <noodles>.", new_facts: ["Likes noodles."], outdated: [], ask_next: ["The learner was going to cook on Saturday."] };
+const LEARNED = { memory: "The learner told the tutor about <noodles>.", new_facts: ["Likes noodles."], outdated: [], ask_next: ["Is going to cook on Saturday."] };
 const TURNS = [
   { reply: "你好！我刚下班，饿死了。", question: "你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
   { reply: "面条很好！", question: "辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy? Yes.", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
@@ -159,12 +159,13 @@ page.on("console", (m) => m.type() === "error" && !/500|speaking failed|listenin
 page.on("response", (r) => r.status() === 404 && problems.push(r.url()));
 const shot = async (name, p = page) => {
   // On every screen the microphone is in the middle, and nothing reaches beyond the window.
-  const { mic, over } = await p.evaluate(() => {
+  const { mic, over, below } = await p.evaluate(() => {
     const box = document.querySelector(".mic")?.getBoundingClientRect();
-    return { mic: box && Math.abs(box.left + box.width / 2 - innerWidth / 2), over: document.documentElement.scrollWidth - innerWidth };
+    return { mic: box && Math.abs(box.left + box.width / 2 - innerWidth / 2), over: document.documentElement.scrollWidth - innerWidth, below: document.documentElement.scrollHeight - innerHeight };
   });
   assert.ok(!(mic > 2), `${name}: the microphone is ${mic} pixels off the middle`);
   assert.ok(over <= 0, `${name}: ${over} pixels too wide`);
+  assert.ok(below <= 0, `${name}: ${below} pixels too long, so the window would scroll beside the page`);
   return p.screenshot({ path: `${out}/${name}.png` });
 };
 const tap = (name) => page.click(`[data-do="${name}"]`);
@@ -226,6 +227,32 @@ for (const id of ["fr", "zh"]) {
   await tap("welcomeOn");
   await shot(`3-home-${id}`);
 }
+// The orb stays where it is with the longest plan, a recap to write, and nothing to tell above it.
+const orbAt = () => page.evaluate(() => JSON.stringify(document.querySelector(".orb").getBoundingClientRect()));
+const still = await orbAt();
+await page.evaluate(() => {
+  const plan = document.querySelector(".plan");
+  while (plan.children.length < 5) plan.prepend(plan.firstElementChild.cloneNode(true));
+  plan.after(Object.assign(document.createElement("button"), { className: "link", textContent: "Write the recap of your last conversation" }));
+  document.querySelector(".notices").replaceChildren();
+});
+assert.equal(await orbAt(), still);
+await page.setViewportSize({ width: 1280, height: 820 });
+assert.ok(await page.evaluate(() => { const box = document.querySelector(".below"); return box.scrollHeight <= box.clientHeight; }), "the longest plan fits into a new window");
+await page.setViewportSize({ width: 1120, height: 740 });
+await shot("3-home-longest");
+await page.click('.languages [data-arg="it"]');
+assert.equal(await orbAt(), still);
+// The menu of levels is drawn by the page, and is used as before.
+await page.click("#level");
+await page.hover("#level option >> nth=3");
+await shot("3-home-levels");
+assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#level"), "::picker(select)").borderRadius), "28px");
+const ownLevel = await page.inputValue("#level");
+await page.click("#level option >> nth=3");
+assert.notEqual(await page.inputValue("#level"), ownLevel);
+await page.selectOption("#level", ownLevel);
+await page.click('.languages [data-arg="zh"]');
 assert.deepEqual(await page.locator(".plan span").allTextContents(), ["Learn: Tell about your day", "Use it: Tell about your day", (await page.locator(".plan span").allTextContents())[2]]);
 await page.click('.tabs [data-arg="lessons"]');
 await page.click('.parts [data-arg="situations"]');
@@ -400,6 +427,10 @@ await shot("9-progress");
 await page.click('.tabs [data-arg="settings"]');
 await page.click('.languages [data-arg="it"]');
 assert.equal(await page.inputValue("#voice"), "Microsoft Elsa");
+// What is drawn anew stays where it was scrolled to.
+await page.evaluate(() => (document.querySelector(".page").scrollTop = 200));
+await page.evaluate(() => document.querySelector('.languages [aria-pressed="true"]').click());
+assert.equal(await page.evaluate(() => document.querySelector(".page").scrollTop), 200);
 // The lights behind the screens move, stay dim, and can be turned off.
 const glow = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(function look() {
   const copy = document.createElement("canvas");
@@ -434,7 +465,7 @@ await shot("10-settings");
 
 const saved = JSON.parse(readFileSync(join(home, "Orbish", "data.json"), "utf8"));
 assert.deepEqual(saved.memory.facts, ["Likes noodles."]);
-assert.deepEqual(saved.memory.talks.map((t) => [t.id, t.text]), [["zh", "The learner told the tutor about <noodles>."]]);
+assert.deepEqual(saved.memory.talks.map((t) => [t.id, t.memory]), [["zh", "The learner told the tutor about <noodles>."]]);
 assert.equal(saved.memory.begun.length, 1);
 assert.deepEqual(saved.languages.zh.sessions.map((s) => s.kind), ["talk", "review"]);
 turn = 0;

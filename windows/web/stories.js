@@ -19,6 +19,7 @@ import technology from "./stories/technology.js";
 import travel from "./stories/travel.js";
 import work from "./stories/work.js";
 import { TOPICS } from "./course.js";
+import { helper } from "./texts.js";
 
 const ORDER = ["it", "fr", "zh"];
 const TEXTS = { food, travel, music, films, sport, games, books, technology, work, nature, art, history };
@@ -44,15 +45,19 @@ function parse(topic, source) {
 export const STORIES = Object.entries(TEXTS).flatMap(([topic, source]) => parse(topic, source));
 export const STORY_LEVELS = [...new Set(STORIES.map((s) => s.level))];
 
-/** A story in one language: { id, level, topic, english, title, parts, lines, words }. */
+/** A text of a story, line, word or title, in the language that helps the learner of `id`. */
+const inHelp = (texts, id) => texts[helper(id)]?.text ?? texts[id].english;
+export const titleOf = (story, id) => inHelp(story.titles, id);
+
+/** A story in one language: { id, level, topic, english, title, parts, lines, words }. `english` is in the language that helps. */
 export function inLanguage(story, id) {
-  const lines = story.lines.map((line) => ({ part: line.part, ...line[id] }));
+  const lines = story.lines.map((line) => ({ part: line.part, ...line[id], english: inHelp(line, id) }));
   return {
     ...story,
-    english: story.titles[id].english,
+    english: titleOf(story, id),
     title: story.titles[id].text,
     lines,
-    words: story.words.map((word) => ({ front: word[id].text, ...(word[id].pinyin && { pinyin: word[id].pinyin }), back: word[id].english, example: lines[word.line].text })),
+    words: story.words.map((word) => ({ front: word[id].text, ...(word[id].pinyin && { pinyin: word[id].pinyin }), back: inHelp(word, id), example: lines[word.line].text })),
   };
 }
 
