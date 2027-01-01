@@ -1,6 +1,6 @@
 // Records the demo of the README from the app itself, with a stand-in for Ollama, as in
 // windows/test/screens.mjs: what Orby and the learner say is written below. It also takes
-// the still pictures. Stop Ollama first, because this needs its port.
+// two screens. Stop Ollama first, because this needs its port.
 //
 //     npm ci --prefix windows
 //     PLAYWRIGHT=/path/to/playwright node tools/readme_demo.mjs    # writes docs/images
@@ -79,8 +79,6 @@ const still = async (name) => {
 };
 await stills.click('.tabs [data-arg="lessons"]');
 await still("lessons");
-await stills.click('.parts [data-arg="stories"]');
-await still("stories");
 await stills.click('.tabs [data-arg="home"]');
 await stills.click("text=Shop");
 await stills.click("text=Headphones");
