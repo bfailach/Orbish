@@ -168,10 +168,30 @@ export function say(language, text, speed, isGone) {
       enableExternalBuffer: false,
     });
     if (!samples.length) throw new Error("the voice produced nothing");
-    return wav(samples, sampleRate);
+    return wav(trim(samples, sampleRate), sampleRate);
   });
   turn = mine.catch(() => {});
   return mine;
+}
+
+const LEAD = 0.05; // seconds of silence kept before the words
+const TAIL = 0.3; // and after them: the pause between two sentences
+
+/** Cuts the silence around the words. The Italian and French voices put over half a second at either end. */
+export function trim(samples, rate) {
+  const step = Math.round(rate / 100);
+  const loud = [];
+  for (let at = 0; at < samples.length; at += step) {
+    let sum = 0;
+    const end = Math.min(at + step, samples.length);
+    for (let i = at; i < end; i++) sum += samples[i] ** 2;
+    loud.push(Math.sqrt(sum / (end - at)));
+  }
+  const enough = loud.reduce((a, b) => Math.max(a, b), 0) * 0.01; // low, to keep a soft first or last sound
+  if (!enough) return samples;
+  const first = loud.findIndex((x) => x >= enough) * step;
+  const last = (loud.findLastIndex((x) => x >= enough) + 1) * step;
+  return samples.slice(Math.max(0, first - Math.round(LEAD * rate)), last + Math.round(TAIL * rate));
 }
 
 export function wav(samples, rate) {
