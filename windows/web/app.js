@@ -484,13 +484,14 @@ function encounterScreen() {
 
 function talkScreen() {
   return `<div class="talk" data-words="${amountOfWords()}" id="talk">
-    ${under(esc(tr(talk.scene.title)), `<button data-do="history" id="history">${historyLabel()}</button><button data-do="hide">${talk.hide ? tr`Show text` : tr`Hide text`}</button><button data-do="translations">${translationsLabel()}</button><button data-do="leave">${tr`End`}</button>`)}
+    ${under(esc(tr(talk.scene.title)), `<button data-do="history" id="history">${historyLabel()}</button><button data-do="hide" id="hide">${hideLabel()}</button><button data-do="translations">${translationsLabel()}</button><button data-do="leave">${tr`End`}</button>`)}
     <div class="scene"><div class="aim" id="aim">${aim()}</div>${stage(talk.mood, talk.face)}<div class="hint" id="hint">${hint()}</div></div>
     <div class="lines" id="lines">${lines()}</div>
     <div class="controls" id="controls">${controls()}</div></div>`;
 }
 
 const historyLabel = () => (talk.history ? tr`Latest lines` : tr`Earlier lines`);
+const hideLabel = () => (textIsHidden() ? tr`Show text` : tr`Hide text`);
 const translationsLabel = () => (store.state.translations ? tr`Hide English` : tr`Show English`);
 
 /** Where the present exchange begins: with the last answer, or with the question that is being answered. */
@@ -529,6 +530,12 @@ function aim() {
 const toYou = ({ memory, told }) => told || memory.replace(/\bthe tutor\b/gi, NAME).replace(/\b(t)he learner('s)?\b/gi, (_, t, of) => (t === "T" ? "You" : "you") + (of ? "r" : ""));
 
 const isHidden = (item) => talk.hide && !item.shown;
+
+/** Whether a line of the tutor on screen is hidden. Without one, whether the next will be. */
+function textIsHidden() {
+  const said = talk.lines.slice(talk.history ? 0 : present()).filter((x) => x.who === "tutor");
+  return said.length ? said.some(isHidden) : talk.hide;
+}
 
 /** Stands in for a text that is still to be heard. It has the shape of the words, not the words. */
 const unread = (text) => text.replace(/\p{Script=Han}/gu, "口").replace(/(?!口)[\p{L}\p{N}]/gu, "o");
@@ -998,6 +1005,7 @@ function refreshTalk() {
   $("#talk").dataset.words = amountOfWords();
   $("#lines").innerHTML = lines();
   $("#history").textContent = historyLabel();
+  $("#hide").textContent = hideLabel();
   $("#aim").innerHTML = aim();
   $("#hint").innerHTML = hint();
   $("#controls").innerHTML = controls();
@@ -2421,10 +2429,9 @@ const actions = {
     refreshTalk();
   },
   hide: () => {
-    // Hiding begins with the next line: this one has been read.
-    if (!talk.hide) talk.lines.forEach((x) => (x.shown = true));
-    talk.hide = !talk.hide;
-    render();
+    talk.hide = !textIsHidden();
+    if (talk.hide) talk.lines.forEach((x) => (x.shown = false));
+    refreshTalk();
   },
   reveal: (i) => {
     talk.lines[i].shown = true;
