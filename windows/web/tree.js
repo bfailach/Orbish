@@ -4,6 +4,7 @@
 import { LEVELS } from "./languages.js";
 import { COURSE_LEVELS } from "./course.js";
 import { allLessons, lessonState } from "./lessons.js";
+import { tr } from "./texts.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -53,7 +54,7 @@ function backdrop(width) {
   return `<path class="mesh" d="${near.join("")}"/><path class="dust" d="${points.map(([x, y]) => `M${x.toFixed()} ${y.toFixed()}h.1`).join("")}"/>`;
 }
 
-const STATES = { done: "finished", open: "open", locked: "locked" };
+export const STATES = { done: "finished", open: "open", locked: "locked" };
 
 export function treeView(target, topics, chosen) {
   const { width, nodes, links, levels } = layout(topics);
@@ -64,9 +65,10 @@ export function treeView(target, topics, chosen) {
   }).join("");
   return `<div class="map" style="width:${width}px;height:${HEIGHT}px">
     <svg viewBox="0 0 ${width} ${HEIGHT}" aria-hidden="true">${backdrop(width)}${lines}</svg>
-    ${levels.map(({ level, x }) => `<div class="gate" style="left:${x}px;top:${MIDDLE - 150}px"><b>${level}</b>${LEVELS[level]}</div>`).join("")}
+    ${levels.map(({ level, x }) => `<div class="gate" style="left:${x}px;top:${MIDDLE - 150}px"><b>${level}</b>${tr(LEVELS[level])}</div>`).join("")}
     ${nodes.map((n) => {
-      const { id, title, topic, place } = n.lesson;
-      return `<button class="node ${state.get(n)} ${topic ? "topic" : ""} ${topic && BRANCH[place] < 0 ? "above" : ""}" style="left:${n.x}px;top:${n.y}px" data-do="pickLesson" data-arg="${id}" aria-pressed="${id === chosen}" aria-label="${esc(title)}, ${n.lesson.level}, ${STATES[state.get(n)]}"><i>${topic ? "" : place + 1}</i><span>${esc(title)}</span></button>`;
+      const { id, topic, place } = n.lesson;
+      const title = tr(n.lesson.title);
+      return `<button class="node ${state.get(n)} ${topic ? "topic" : ""} ${topic && BRANCH[place] < 0 ? "above" : ""}" style="left:${n.x}px;top:${n.y}px" data-do="pickLesson" data-arg="${id}" aria-pressed="${id === chosen}" aria-label="${esc(title)}, ${n.lesson.level}, ${tr(STATES[state.get(n)])}"><i>${topic ? "" : place + 1}</i><span>${esc(title)}</span></button>`;
     }).join("")}</div>`;
 }

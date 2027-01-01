@@ -1,3 +1,5 @@
+import { helper, tr } from "./texts.js";
+
 // What the lessons teach. The goals and the phrases are written by hand, so that
 // what is learned by heart does not depend on the language model. Each lesson starts with
 // # level | id | title | goal | who is played, and has five phrases:
@@ -267,6 +269,12 @@ function parse(text) {
 /** The main path, in the order in which the lessons unlock. */
 export const COURSE = parse(TEXT);
 
+/** The phrases of a lesson for a learner of `id`. `english` holds them in the language that helps, whichever it is. */
+export function phrasesIn({ phrases }, id) {
+  const help = phrases[helper(id)];
+  return help ? phrases[id].map((x, i) => ({ ...x, english: help[i].answer })) : phrases[id];
+}
+
 /** The levels that have lessons. */
 export const COURSE_LEVELS = [...new Set(COURSE.map((l) => l.level))];
 
@@ -303,15 +311,24 @@ export const topicText = (topic) => TOPICS[topic].toLowerCase();
 
 // Every topic returns once in each level, and asks for more each time. The language
 // model writes the phrases of these lessons.
-const STEPS = {
-  A0: ["Name three things that have to do with TOPIC, and say which one you like.", "a patient stranger who loves TOPIC"],
-  A1: ["Say what you like and what you do when it comes to TOPIC, and ask the same.", "a new acquaintance who is curious about you and loves TOPIC"],
-  A2: ["Tell about something you experienced that has to do with TOPIC, and answer two questions about it.", "a fellow traveller who also cares about TOPIC"],
-  B1: ["Explain something about TOPIC that you know well to someone who does not.", "somebody who knows nothing about TOPIC and keeps asking why"],
-  B2: ["Defend an unpopular opinion about TOPIC against someone who disagrees.", "an expert on TOPIC who disagrees with the learner on principle"],
+export const STEPS = {
+  A0: ["Name three things that have to do with {0}, and say which one you like.", "a patient stranger who loves {0}"],
+  A1: ["Say what you like and what you do when it comes to {0}, and ask the same.", "a new acquaintance who is curious about you and loves {0}"],
+  A2: ["Tell about something you experienced that has to do with {0}, and answer two questions about it.", "a fellow traveller who also cares about {0}"],
+  B1: ["Explain something about {0} that you know well to someone who does not.", "somebody who knows nothing about {0} and keeps asking why"],
+  B2: ["Defend an unpopular opinion about {0} against someone who disagrees.", "an expert on {0} who disagrees with the learner on principle"],
 };
 
 export function topicLesson(level, topic) {
-  const [goal, role] = STEPS[level].map((text) => text.replace("TOPIC", topicText(topic)));
+  const [goal, role] = STEPS[level].map((text) => text.replace("{0}", topicText(topic)));
   return { id: `${level}-topic-${topic}`, level, topic, title: TOPICS[topic], goal, role };
 }
+
+/** What a lesson on a topic says on the screen. The model gets the English. */
+const onScreen = (part) => (lesson) => (lesson.topic ? tr(STEPS[lesson.level][part], topicName(lesson.topic)) : tr([lesson.goal, lesson.role][part]));
+const topicName = (topic) => {
+  const name = tr(TOPICS[topic]);
+  return name.charAt(0).toLowerCase() + name.slice(1);
+};
+export const goalText = onScreen(0);
+export const roleText = onScreen(1);

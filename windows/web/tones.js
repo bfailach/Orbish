@@ -1,6 +1,8 @@
 // The tones of a Chinese sentence: asks the program on this PC for the pitch in
 // a recording, and draws it beside the tutor's.
 
+import { tr } from "./texts.js";
+
 const HEADERS = { "content-type": "application/octet-stream", "x-orbish": "1" };
 
 /** Follows the pitch of a recording of a known sentence. */
@@ -10,7 +12,7 @@ export async function readTones(recording, sentence, signal) {
   return response.json();
 }
 
-const TONES = { 1: "high, level", 2: "rising", 3: "low", 4: "falling", 5: "light" };
+export const TONES = { 1: "high, level", 2: "rising", 3: "low", 4: "falling", 5: "light" };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -32,9 +34,9 @@ export function path(curve) {
 }
 
 const cell = (s) => `<li><svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true"><path class="model" d="${path(s.model ?? [])}"/><path class="own" d="${path(s.own ?? [])}"/></svg>
-  <b lang="zh-CN">${esc(s.text)}</b><span class="pinyin">${esc(s.pinyin)}</span><span class="small soft">${s.own ? TONES[s.tone] : "not heard"}</span></li>`;
+  <b lang="zh-CN">${esc(s.text)}</b><span class="pinyin">${esc(s.pinyin)}</span><span class="small soft">${s.own ? tr(TONES[s.tone]) : tr`not heard`}</span></li>`;
 
 /** The curves of every syllable, for the learner to compare. `tutor` is the name to give the other line. */
-export const tonesView = ({ syllables, spoken }, tutor) => `<div class="tones"><p class="tag">Tones</p>
+export const tonesView = ({ syllables, spoken }, tutor) => `<div class="tones"><p class="tag">${tr`Tones`}</p>
   <ol>${syllables.map(cell).join("")}</ol>
-  <p class="small soft">Solid line: your voice. ${spoken ? `Dashed line: ${esc(tutor)}.` : `To see ${esc(tutor)}'s line beside it, download ${esc(tutor)}'s own voices in Settings.`} Orbish only draws the pitch. It does not judge it.</p></div>`;
+  <p class="small soft">${tr`Solid line: your voice.`} ${spoken ? tr`Dashed line: ${esc(tutor)}.` : tr`To see ${esc(tutor)}'s line beside it, download ${esc(tutor)}'s own voices in Settings.`} ${tr`Orbish only draws the pitch. It does not judge it.`}</p></div>`;

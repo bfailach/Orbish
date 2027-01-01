@@ -19,6 +19,7 @@ export const LANGUAGES = {
     tutor: NAME,
     hello: "Ciao!",
     intro: `Sono ${NAME}`,
+    talk: ["Parla con", NAME], // the title of the home screen, in its two halves
     persona:
       `${NAME}, 58, who runs a small bicycle repair shop in Bologna. Dry humour, impatient with small talk about the weather, curious about how people spend their evenings, fond of cooking disasters.`,
     place: "Bologna",
@@ -29,6 +30,7 @@ export const LANGUAGES = {
     tutor: NAME,
     hello: "Salut !",
     intro: `Je suis ${NAME}`,
+    talk: ["Parle avec", NAME],
     persona:
       `${NAME}, 34, a ferry deckhand in Marseille who draws comics between crossings. Gentle, observant, asks odd but good questions, laughs at his own drawings.`,
     place: "Marseille",
@@ -39,6 +41,7 @@ export const LANGUAGES = {
     tutor: NAME,
     hello: "你好！",
     intro: `我叫${NAME}`,
+    talk: [`和${NAME}`, "聊聊"],
     persona:
       `${NAME}, 27, a night-shift radio host in Chengdu. Quick, warm, a little mischievous, collects stories from callers and is always hungry.`,
     place: "Chengdu",
