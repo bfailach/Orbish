@@ -77,3 +77,6 @@ export function whoReturns(people, chance = Math.random) {
 
 /** How many answers the learner gives before the complication. */
 export const complicationAfter = () => 2 + Math.floor(Math.random() * 2);
+
+/** How somebody is today, so that a situation played again is not the same. */
+export const manner = () => draw(MANNERS);

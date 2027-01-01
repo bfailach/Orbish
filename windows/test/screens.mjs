@@ -11,6 +11,8 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? "p
 const [, , out] = process.argv;
 const PAGE = "http://localhost:47813";
 
+/** What a recap adds when Orby talked as itself. */
+const LEARNED = { memory: "The learner told the tutor about <noodles>.", told: "You told Orby about <noodles>.", new_facts: ["Likes noodles."], outdated: [], plans: ["Is going to cook on Saturday."] };
 const TURNS = [
   { reply: "你好！我刚下班，饿死了。", question: "你今天吃了什么？", feeling: "happy", pinyin: "Nǐ hǎo! Wǒ gāng xiàbān, è sǐ le. Nǐ jīntiān chī le shénme?", translation: "Hi! I just got off work and I'm starving. What did you eat today?", hint: { text: "我吃了面条。", pinyin: "Wǒ chī le miàntiáo.", meaning: "I ate noodles." }, scene_done: false },
   { reply: "面条很好！", question: "辣不辣？", feeling: "surprised", pinyin: "Miàntiáo hěn hǎo! Là bu là?", translation: "Noodles are great! Were they spicy? Yes.", hint: { text: "有一点辣。", pinyin: "Yǒu yìdiǎn là.", meaning: "A little spicy." }, scene_done: true },
@@ -22,7 +24,7 @@ const ENCOUNTERS = [
 ];
 const EXERCISES = { exercises: [["I bought tea yesterday.", "我昨天买了茶。"], ["She comes today.", "她今天来。"], ["We ate at home yesterday.", "我们昨天在家吃了饭。"], ["I work <tomorrow>.", "我明天工作。"]].map(([english, answer]) => ({ english, answer, pinyin: "pīnyīn" })) };
 const VERDICTS = { "我昨天买茶了": { better: "我昨天买茶了。", pinyin: "p", why: "", fits: true }, "她来今天": { better: "她今天来。", pinyin: "Tā jīntiān lái.", why: "Time words go before the verb.", fits: true }, "你好": { better: "你好。", pinyin: "p", why: "", fits: false }, "mi alzo alle sei": { better: "Mi alzo alle sette.", why: "Seven is sette.", fits: true }, "boh": { better: "boh", why: "", fits: false } };
-const RECAP = { summary: "You talked about food with Lin Yue.", went_well: "You answered in a full sentence.", mistakes: [{ pattern: "Time word after the verb", said: "我吃面条昨天", better: "我昨天吃了面条。" }], facts: ["Likes noodles."], next_focus: "Put time words before the verb.", cards: [{ front: "面条", pinyin: "miàntiáo", back: "noodles", example: "我昨天吃了面条。" }] };
+const RECAP = { summary: "You talked about food with Lin Yue.", went_well: "You answered in a full sentence.", mistakes: [{ pattern: "Time word after the verb", said: "我吃面条昨天", better: "我昨天吃了面条。" }], next_focus: "Put time words before the verb.", cards: [{ front: "面条", pinyin: "miàntiáo", back: "noodles", example: "我昨天吃了面条。" }] };
 
 const PHRASES = { phrases: [["I play the guitar.", "Suono la chitarra."], ["I listen to music every day.", "Ascolto musica ogni giorno."], ["I like jazz.", "Mi piace il jazz."], ["Do you sing?", "Tu canti?"], ["I go to concerts.", "Vado ai concerti."]].map(([english, answer]) => ({ english, answer })) };
 const CORRECTED = { "la nonna guarda": "La nonna guarda.", "lei prendere il libro": "Lei prende il libro.", "奶奶看书": "奶奶在看书。" };
@@ -61,7 +63,7 @@ const ollama = createServer(async (request, response) => {
       say({ error: "out of memory" });
     } else if (q.format) {
       const fields = Object.keys(q.format.properties);
-      const answer = /has heard this story/.test(q.messages[0].content) ? aboutStory(fields, q.messages[1].content) : fields.includes("english") ? { english: ["Noodles are great!", "Were they spicy?"] } : fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
+      const answer = /has heard this story/.test(q.messages[0].content) ? aboutStory(fields, q.messages[1].content) : fields.includes("english") ? { english: ["Noodles are great!", "Were they spicy?"] } : fields.includes("phrases") ? PHRASES : fields.includes("cards") ? { ...RECAP, ...(fields.includes("reached") && { reached }), ...(fields.includes("new_facts") ? LEARNED : fields.includes("memory") && { memory: "The learner shared an <umbrella> and promised to call." }) } : fields.includes("exercises") ? EXERCISES : fields.includes("fits") ? VERDICTS[q.messages[1].content.match(/The learner said: (.*)/)[1]] : fields.includes("better") ? CHECK : fields.includes("role") ? ENCOUNTERS[invented++ % 2] : TURNS[turn++];
       const parts = JSON.stringify(answer).match(/[\s\S]{1,8}/g);
       for (const [i, text] of parts.entries()) {
         if (answer.reply && i === 5) await holdReply;
@@ -155,7 +157,17 @@ page.on("pageerror", (e) => problems.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/500|speaking failed|listening failed|reading the tones failed/.test(m.text()) && problems.push(m.text()));
 // Every picture and font must arrive.
 page.on("response", (r) => r.status() === 404 && problems.push(r.url()));
-const shot = (name, p = page) => p.screenshot({ path: `${out}/${name}.png` });
+const shot = async (name, p = page) => {
+  // On every screen the microphone is in the middle, and nothing reaches beyond the window.
+  const { mic, over, below } = await p.evaluate(() => {
+    const box = document.querySelector(".mic")?.getBoundingClientRect();
+    return { mic: box && Math.abs(box.left + box.width / 2 - innerWidth / 2), over: document.documentElement.scrollWidth - innerWidth, below: document.documentElement.scrollHeight - innerHeight };
+  });
+  assert.ok(!(mic > 2), `${name}: the microphone is ${mic} pixels off the middle`);
+  assert.ok(over <= 0, `${name}: ${over} pixels too wide`);
+  assert.ok(below <= 0, `${name}: ${below} pixels too long, so the window would scroll beside the page`);
+  return p.screenshot({ path: `${out}/${name}.png` });
+};
 const tap = (name) => page.click(`[data-do="${name}"]`);
 /** Chooses a situation on the first screen and starts it. */
 const begin = async (id, p = page) => {
@@ -215,6 +227,32 @@ for (const id of ["fr", "zh"]) {
   await tap("welcomeOn");
   await shot(`3-home-${id}`);
 }
+// The orb stays where it is with the longest plan, a recap to write, and nothing to tell above it.
+const orbAt = () => page.evaluate(() => JSON.stringify(document.querySelector(".orb").getBoundingClientRect()));
+const still = await orbAt();
+await page.evaluate(() => {
+  const plan = document.querySelector(".plan");
+  while (plan.children.length < 5) plan.prepend(plan.firstElementChild.cloneNode(true));
+  plan.after(Object.assign(document.createElement("button"), { className: "link", textContent: "Write the recap of your last conversation" }));
+  document.querySelector(".notices").replaceChildren();
+});
+assert.equal(await orbAt(), still);
+await page.setViewportSize({ width: 1280, height: 820 });
+assert.ok(await page.evaluate(() => { const box = document.querySelector(".below"); return box.scrollHeight <= box.clientHeight; }), "the longest plan fits into a new window");
+await page.setViewportSize({ width: 1120, height: 740 });
+await shot("3-home-longest");
+await page.click('.languages [data-arg="it"]');
+assert.equal(await orbAt(), still);
+// The menu of levels is drawn by the page, and is used as before.
+await page.click("#level");
+await page.hover("#level option >> nth=3");
+await shot("3-home-levels");
+assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#level"), "::picker(select)").borderRadius), "28px");
+const ownLevel = await page.inputValue("#level");
+await page.click("#level option >> nth=3");
+assert.notEqual(await page.inputValue("#level"), ownLevel);
+await page.selectOption("#level", ownLevel);
+await page.click('.languages [data-arg="zh"]');
 assert.deepEqual(await page.locator(".plan span").allTextContents(), ["Learn: Tell about your day", "Use it: Tell about your day", (await page.locator(".plan span").allTextContents())[2]]);
 await page.click('.tabs [data-arg="lessons"]');
 await page.click('.parts [data-arg="situations"]');
@@ -389,6 +427,28 @@ await shot("9-progress");
 await page.click('.tabs [data-arg="settings"]');
 await page.click('.languages [data-arg="it"]');
 assert.equal(await page.inputValue("#voice"), "Microsoft Elsa");
+// What is drawn anew stays where it was scrolled to.
+await page.evaluate(() => (document.querySelector(".page").scrollTop = 200));
+await page.evaluate(() => document.querySelector('.languages [aria-pressed="true"]').click());
+assert.equal(await page.evaluate(() => document.querySelector(".page").scrollTop), 200);
+// The lights behind the screens move, stay dim, and can be turned off.
+const glow = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(function look() {
+  const copy = document.createElement("canvas");
+  [copy.width, copy.height] = [56, 37];
+  const pen = copy.getContext("2d");
+  pen.drawImage(document.querySelector("#lights"), 0, 0, 56, 37);
+  const all = [...pen.getImageData(0, 0, 56, 37).data].filter((_, i) => i % 4 < 3);
+  Math.max(...all) ? done(all) : requestAnimationFrame(look);
+})));
+const early = await glow();
+await page.waitForTimeout(1500);
+const late = await glow();
+assert.ok(early.some((x, i) => Math.abs(x - late[i]) > 1));
+assert.ok(Math.max(...late) < 130, `the lights are as bright as ${Math.max(...late)}`);
+await page.uncheck("#lights-on");
+assert.ok(await page.locator("#lights").isHidden());
+await page.check("#lights-on");
+assert.ok(await page.locator("#lights").isVisible());
 await page.uncheck("#motion");
 assert.equal(await page.evaluate(() => sounded.some((mood) => mood === "talking" || mood === "listening")), false);
 await page.click('.tabs [data-arg="home"]');
@@ -404,7 +464,9 @@ assert.match(await page.evaluate(() => navigator.clipboard.readText()), /20\/49 
 await shot("10-settings");
 
 const saved = JSON.parse(readFileSync(join(home, "Orbish", "data.json"), "utf8"));
-assert.deepEqual(saved.languages.zh.facts, ["Likes noodles."]);
+assert.deepEqual(saved.memory.facts, ["Likes noodles."]);
+assert.deepEqual(saved.memory.talks.map((t) => [t.id, t.memory]), [["zh", "The learner told the tutor about <noodles>."]]);
+assert.equal(saved.memory.begun.length, 1);
 assert.deepEqual(saved.languages.zh.sessions.map((s) => s.kind), ["talk", "review"]);
 turn = 0;
 await page.reload();
@@ -413,7 +475,31 @@ await page.click('.languages [data-arg="zh"]');
 await begin("order");
 await page.waitForSelector("#lines > .tutor.ready");
 const chats = requests.filter((r) => r.format && !r.format.properties.english);
-assert.match(chats.at(-1).messages[0].content, /Likes noodles/);
+// A stranger at a lunch counter knows nothing about the learner, Orby does.
+assert.doesNotMatch(chats.at(-1).messages[0].content, /Likes noodles/);
+await tap("leave");
+turn = 0;
+await begin("free");
+await page.waitForSelector("#lines > .tutor.ready");
+assert.match(requests.at(-1).messages[0].content, /Likes noodles[\s\S]*earlier today: The learner told the tutor about <noodles>[\s\S]*cook on Saturday/);
+await tap("leave");
+// What Orby remembers can be added to, put right and forgotten.
+await page.click('.tabs [data-arg="progress"]');
+await page.waitForSelector("#memory >> text=You told Orby about <noodles>.");
+await page.fill('[data-submit="addFact"] input', "Has a <dog>");
+await page.press('[data-submit="addFact"] input', "Enter");
+await page.click('[data-do="changeFact"][data-arg="0"]');
+await shot("15-memory");
+// What the learner did stands right under what Orby remembers.
+assert.equal(await page.evaluate(() => document.querySelector("#memory + .pane h2").textContent), "What you did");
+await page.fill("#fact", "Likes soup.");
+await page.press("#fact", "Enter");
+const memory = () => page.evaluate(async () => (await import("/store.js")).state.memory);
+assert.deepEqual((await memory()).facts, ["Likes soup.", "Has a <dog>"]);
+for (const what of ["facts 1", "ahead 0", "talks 0"]) await page.click(`[data-do="forget"][data-arg="${what}"]`);
+assert.deepEqual(await memory().then((m) => [m.facts, m.ahead, m.talks]), [["Likes soup."], [], []]);
+await begin("order");
+await page.waitForSelector("#lines > .tutor.ready");
 // The check starts exactly like the turn before it, so the model need not reread.
 const at = chats.findIndex((r) => r.format.properties.better);
 assert.deepEqual(chats[at].messages.slice(0, -1), chats[at - 1].messages.slice(0, -1));
@@ -1006,6 +1092,7 @@ await tap("erase");
 await tap("erase");
 await until(() => !existsSync(COPIES), "the copies are erased");
 assert.equal(onDisk().languages.zh.sessions.length, 0);
+assert.deepEqual(onDisk().memory, { facts: [], talks: [], ahead: [], begun: [] });
 
 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll");
 assert.deepEqual(problems, []);

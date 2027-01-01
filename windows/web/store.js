@@ -4,6 +4,7 @@ import { sameWords } from "./compare.js";
 import { CORRECTED } from "./course.js";
 import { localDay } from "./days.js";
 import { LANGUAGES } from "./languages.js";
+import { emptyMemory, fromLanguages } from "./memory.js";
 
 export { localDay };
 
@@ -19,7 +20,6 @@ const emptyLanguage = () => ({
   lessons: {}, // by id: { learned, done } as times, and `phrases` if the model wrote them
   plan: null, // today's, from plan.js
   goal: "",
-  facts: [],
   mistakes: [], // { pattern, said, better }, and once practised: passed (how often), due
   settled: [], // mistakes put right by practice
   people: [], // met in encounters: { name, role, met: [{ at, title, memory }] }
@@ -36,6 +36,7 @@ const emptyLanguage = () => ({
 const empty = () => ({
   version: 1,
   current: "it",
+  tongue: "en", // the language of the app itself, from texts.js
   welcomed: false, // the first questions have been answered
   topics: [], // of interest, from course.js
   minutes: 15, // to learn each day
@@ -48,20 +49,23 @@ const empty = () => ({
   handsFree: false,
   sounds: true, // for right and wrong answers
   motion: true, // the light and outline of the orb
+  lights: true, // the halo behind the screens
   pause: 1500, // milliseconds of silence that end an answer
   translations: true,
   voices: {}, // chosen voice name by language
+  memory: emptyMemory(), // what Orby remembers of the learner, in every language, from memory.js
   languages: Object.fromEntries(Object.keys(LANGUAGES).map((id) => [id, emptyLanguage()])),
 });
 
 function merge(saved) {
   const base = empty();
-  const state = { ...base, ...saved, languages: base.languages };
+  const state = { ...base, ...saved, languages: base.languages, memory: saved.memory ? { ...base.memory, ...saved.memory } : fromLanguages(saved.languages ?? {}) };
   for (const id of Object.keys(LANGUAGES)) {
     const mine = (state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] });
     // Up to 0.22 only one conversation could wait for its recap.
     const { pending } = mine;
     delete mine.pending;
+    delete mine.facts; // they are in the memory now
     if (pending) mine.unwritten = [...mine.unwritten, pending];
     // Cards made from a phrase of the course that was wrong take over the right one.
     mine.cards = mine.cards.map((c) => (Object.hasOwn(CORRECTED, c.front) ? { ...c, ...CORRECTED[c.front] } : c));
@@ -99,6 +103,9 @@ export function save() {
 }
 
 export const lang = () => state.languages[state.current];
+
+/** What the model is told about the learner, in the current language. */
+export const learner = (target = lang()) => ({ ...target, topics: state.topics, facts: state.memory.facts });
 
 export const exportData = () => JSON.stringify(state);
 
