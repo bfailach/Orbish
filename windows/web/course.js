@@ -326,7 +326,8 @@ export function topicLesson(level, topic) {
 
 /** What a lesson on a topic says on the screen. The model gets the English. */
 const onScreen = (part) => (lesson) => (lesson.topic ? tr(STEPS[lesson.level][part], topicName(lesson.topic)) : tr([lesson.goal, lesson.role][part]));
-const topicName = (topic) => {
+/** A topic as it stands in a sentence, in the language of the app. */
+export const topicName = (topic) => {
   const name = tr(TOPICS[topic]);
   return name.charAt(0).toLowerCase() + name.slice(1);
 };

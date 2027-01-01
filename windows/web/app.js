@@ -1,5 +1,5 @@
 import { LANGUAGES, LEVELS, NAME, SCENES } from "./languages.js";
-import { COURSE, MOST_TOPICS, TOPICS, goalText, phrasesIn, roleText } from "./course.js";
+import { COURSE, MOST_TOPICS, TOPICS, goalText, phrasesIn, roleText, topicName } from "./course.js";
 import { advance, allLessons, answered, drop, earlierPhrases, findLesson, gradeTest, lessonState, misheard, newRun, newTest, nextLesson, opener, question, shown, startLevel, step, usable } from "./lessons.js";
 import { makePlan, newClock, planText, tick, touch } from "./plan.js";
 import { treeView } from "./tree.js";
@@ -370,7 +370,7 @@ function lessonPanel() {
   const kept = p.lessons[lesson.id];
   const place = lesson.topic ? tr`your topic` : tr`lesson ${COURSE.filter((l) => l.level === lesson.level).findIndex((l) => l.id === lesson.id) + 1}`;
   return `<div class="stack"><p class="tag">${lesson.level}, ${place}</p><h2>${esc(tr(lesson.title))}</h2><p>${esc(goalText(lesson))}</p>
-    ${state === "locked" ? `<p class="soft">${tr`Finish “${esc(tr(opener(lesson).title))}” to unlock it.`}</p>` : kept?.learned
+    ${state === "locked" ? `<p class="soft">${tr`Finish ${esc(tr(opener(lesson).title))} to unlock it.`}</p>` : kept?.learned
       ? `<button class="primary" data-do="useLesson" data-arg="${lesson.id}">${state === "done" ? tr`Do the situation again` : tr`Use the phrases now`}</button><button class="quiet" data-do="lesson" data-arg="${lesson.id}">${tr`Learn the phrases again`}</button>`
       : `<button class="primary" data-do="lesson" data-arg="${lesson.id}">${tr`Start, about 10 minutes`}</button>`}
     ${state === "done" ? `<p class="soft">${tr`Finished on ${store.localDay(kept.done)}.`}</p>` : ""}</div>
@@ -395,7 +395,7 @@ function learning() {
   const { speech } = current();
   if (!run) return error
     ? `<h1>${tr`No lesson yet`}</h1><p class="problem">${esc(error)}</p><button class="primary" data-do="lesson" data-arg="${lesson.id}">${tr`Try again`}</button>`
-    : `<h1>${tr`Writing your lesson`}</h1><p class="soft">${lesson.topic ? tr`The topic: ${tr(TOPICS[lesson.topic])}` : ""}</p>`;
+    : `<h1>${tr`Writing your lesson`}</h1><p class="soft">${lesson.topic ? tr`Phrases about ${topicName(lesson.topic)}.` : ""}</p>`;
   const now = step(run);
   if (!now) return `<p class="tag">${tr`${run.first} of ${run.asked} recalled at the first try`}</p><h1>${tr`Now use them`}</h1><p>${esc(goalText(lesson))}</p><p class="soft">${tr`${NAME} plays ${esc(roleText(lesson))}.`}</p>
     <div class="row"><button class="quiet" data-do="go" data-arg="lessons">${tr`Later`}</button><button class="primary" id="next" data-do="useLesson" data-arg="${lesson.id}">${MIC}${tr`Start`}</button></div>`;
@@ -778,7 +778,7 @@ function reviewScreen() {
   const due = store.dueCards(store.lang());
   if (!review && !due.length) {
     const all = store.lang().cards.length;
-    return `${nav()}${poster(tr`Nothing due`, stage("idle", all ? "proud" : "calm"), `<p class="soft">${all ? tr`All your ${language()} cards are resting: ${all}. They come back when it is time.` : tr`Cards appear here after each lesson and conversation.`}</p>`)}`;
+    return `${nav()}${poster(tr`Nothing due`, stage("idle", all ? "proud" : "calm"), `<p class="soft">${all ? tr`All ${all} ${language()} cards are resting. They come back when it is time.` : tr`Cards appear here after each lesson and conversation.`}</p>`)}`;
   }
   // Without a recognizer there is no answering aloud, which is what the cards are for.
   if (lacksHearing()) return `${nav()}${poster(tr`Say it aloud`, stage("idle", "curious"), `<p>${tr`The cards are answered by speaking, and Orbish cannot hear ${language()} yet.`}</p><button class="primary" data-do="downloadHearing">${tr`Download listening for this PC, ${HEARING_SIZE[store.state.current]}`}</button>`)}`;

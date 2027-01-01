@@ -403,6 +403,7 @@ label.check{display:flex;align-items:center;gap:12px;min-height:44px}
 #lesson .foot{color:var(--soft);font-size:var(--small)}
 #lesson .foot select{color:#fff}
 #lesson .primary,#lesson .quiet{white-space:normal;padding-inline:20px}
+.pane .quiet{white-space:normal}
 
 @media(min-width:861px) and (max-width:1340px){
   .bar .left,.bar .right,.languages,.tabs{gap:20px}
@@ -415,6 +416,16 @@ label.check{display:flex;align-items:center;gap:12px;min-height:44px}
   .bar .left,.bar .right,.languages,.tabs{gap:20px}
   .scene,.controls,.shop,.notices{padding-inline:24px}
   .below,.lines,.text,.card-page .body:not(:has(.text)),.wide{padding-inline:calc(24px - var(--bar))}
+}
+/* Italian and French words are longer, and the names at the top must still fit beside the logo. */
+@media(min-width:861px) and (max-width:1100px){
+  :is([lang=it],[lang=fr]) .bar:has(.tabs){gap:14px;padding:0 24px}
+  :is([lang=it],[lang=fr]) .bar :is(.languages,.tabs){gap:14px;font-size:var(--small)}
+  :is([lang=it],[lang=fr]) .bar .languages button{gap:7px}
+}
+@media(min-width:861px) and (max-width:940px){
+  :is([lang=it],[lang=fr]) .bar:has(.tabs){grid-template-columns:1fr auto}
+  :is([lang=it],[lang=fr]) .bar:has(.tabs) .logo{display:none}
 }
 @media(max-width:860px){
   .bar,.bar:has(.right>button){grid-template-columns:minmax(0,1fr);justify-items:center;gap:0;padding-top:8px}

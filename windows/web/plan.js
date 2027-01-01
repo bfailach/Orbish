@@ -1,6 +1,6 @@
 // The plan of a day: what is due, what comes next, and talking for the rest of the time.
 
-import { COURSE, TOPICS } from "./course.js";
+import { COURSE, topicName } from "./course.js";
 import { nextLesson, findLesson } from "./lessons.js";
 import { dueCards, dueMistakes, localDay } from "./store.js";
 import { tr } from "./texts.js";
@@ -54,7 +54,7 @@ export function planText(item, topics) {
     mistake: () => tr`Practise: ${item.pattern}`,
     learn: () => tr`Learn: ${title}`,
     use: () => tr`Use it: ${title}`,
-    talk: () => (item.topic ? tr`Talk about: ${tr(TOPICS[item.topic])}` : tr`Talk about anything`),
+    talk: () => (item.topic ? tr`Talk about ${topicName(item.topic)}` : tr`Talk about anything`),
   }[item.kind]();
 }
 
