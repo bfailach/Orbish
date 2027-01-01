@@ -1,11 +1,9 @@
 # Makes the Windows installer and the zip, and tries the installer. CI calls it for every change,
-# and publishing a release calls it to add the files to that release.
+# and release.yml when a release is published.
 name: Windows download
 
 on:
   workflow_call:
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -58,19 +56,3 @@ jobs:
           name: orbish-windows
           path: out
           retention-days: 7
-
-  publish:
-    if: github.event_name == 'release'
-    needs: make
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: orbish-windows
-          path: out
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
