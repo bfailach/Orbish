@@ -4,6 +4,7 @@ import * as store from "../web/store.js";
 import { amend, caught, compare, sameWords } from "../web/compare.js";
 import { halves, letters } from "../web/poster.js";
 import { complicationNote, judge, matches, partialField, partialReply, recent, systemPrompt } from "../web/tutor.js";
+import { emptyMemory } from "../web/memory.js";
 import { FEELINGS, mark, stage } from "../web/stage.js";
 import { SCENES } from "../web/languages.js";
 import { ingredients, whoReturns } from "../web/encounters.js";
@@ -98,8 +99,11 @@ test("streak survives until the end of the next day", () => {
 });
 
 test("the prompt carries memory, and pinyin only for Chinese", () => {
-  const p = { level: "A1", goal: "work", focus: "past tense", facts: ["Has a dog."], mistakes: [] };
-  assert.match(systemPrompt("zh", p, SCENES[1]), /simplified characters[\s\S]*Has a dog/);
+  const memory = { ...emptyMemory(), facts: ["Has a dog."] };
+  const p = { level: "A1", goal: "work", focus: "past tense", facts: memory.facts, memory, unwritten: [], mistakes: [] };
+  assert.match(systemPrompt("zh", p, SCENES[0]), /simplified characters[\s\S]*Has a dog/);
+  // Somebody the tutor only plays cannot know it.
+  assert.doesNotMatch(systemPrompt("zh", p, SCENES[1]), /Has a dog/);
   assert.doesNotMatch(systemPrompt("fr", p, SCENES[0]), /pinyin/);
 });
 

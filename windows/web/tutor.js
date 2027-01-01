@@ -7,6 +7,7 @@ import { LANGUAGES, LEVELS } from "./languages.js";
 import { topicText } from "./course.js";
 import { sameWords } from "./compare.js";
 import { complicationAfter, ingredients } from "./encounters.js";
+import { asItself, notes } from "./memory.js";
 import { FEELINGS } from "./stage.js";
 
 export const MODELS = {
@@ -47,15 +48,15 @@ const verdictSchema = (chinese) => object({ better: text, ...(chinese && { pinyi
 
 const phrasesSchema = (chinese) => object({ phrases: { ...list(object({ english: text, answer: text, ...(chinese && { pinyin: text }) }), 5), minItems: 5 } });
 
-const recapSchema = (chinese, person, aim) =>
+const recapSchema = (chinese, person, aim, self) =>
   object({
     summary: text,
     went_well: text,
     mistakes: list(object({ pattern: text, said: text, better: text }), 6),
-    facts: list(text, 12),
     next_focus: text,
     cards: list(object({ front: text, ...(chinese && { pinyin: text }), back: text, example: text }), 6),
-    ...(person && { memory: text }),
+    ...((person || self) && { memory: text }),
+    ...(self && { new_facts: list(text, 6), outdated: list({ type: "integer" }, 4), ask_next: list(text, 2) }),
     ...(aim && { reached: { type: "boolean" } }),
   });
 
@@ -76,11 +77,12 @@ export function systemPrompt(id, profile, scene) {
   const lines = [
     `You are ${l.persona} You are helping one adult, an English speaker, learn to speak ${languageName(id)}.`,
     `Always reply in ${languageName(id)}. Their level is ${profile.level} (${LEVELS[profile.level]}). ${LEVEL_RULES[profile.level]}`,
-    scene.id === "free" || scene.id === "story"
+    asItself(scene)
       ? `Talk as yourself. The aim: ${scene.goal} scene_done is always false.`
       : `Play a scene set in ${l.place}. ${scene.situation ? `The learner was told: "${scene.situation}" Open the scene as that person would at that moment. ` : ""}You play ${scene.person ? `${scene.person.name}, ` : ""}${scene.role}. The learner's aim: ${scene.goal} scene_done is true only once they have achieved all of it.`,
     "The learner should do most of the talking. React to what they said, then ask one question. Never ask something they have already answered.",
-    `reply: what you say before your question. question: your one question, in ${languageName(id)}, which follows it at once; leave it empty only if the talk has come to an end. Both are read aloud, so write only spoken words: no emoji, markup, stage directions or lists.`,
+    ...(asItself(scene) ? ["Talk like a friend, not like an interviewer. Pick up the one detail that is most worth it, and now and then say how it is for you or make a guess before you ask. Stay with what they tell you instead of changing the subject, and do not begin your replies alike. Avoid standard questions, such as what they did today or yesterday, or what their favourite is."] : []),
+    `reply: what you say before your question. question: your one question, in ${languageName(id)}, which follows it at once; leave it empty only if the talk has come to an end. English belongs only in the translation and in the meaning of the hint. Both are read aloud, so write only spoken words: no emoji, markup, stage directions or lists.`,
     "If the learner makes a mistake, do not mention it. Someone else corrects them.",
     "Their words come from speech recognition, so ignore punctuation and capitals. If a message makes no sense, ask them to say it again.",
     "feeling: how you react to what the learner has just said, not to your own question. sad is sympathy with bad news, touched is for something kind or sweet, proud is for something they managed to do or say well, annoyed only suits a scene. Choose calm when nothing stands out.",
@@ -95,7 +97,7 @@ export function systemPrompt(id, profile, scene) {
   if (scene.phrases) lines.push(`The learner has just learned these phrases: ${scene.phrases.join(" / ")} Ask questions to which they fit as answers, one after the other. Do not quote them.`);
   const focus = scene.practise ?? (scene.phrases ? "" : profile.focus);
   if (focus) lines.push(`Give them chances to practise this, without announcing it: ${focus}`);
-  if (profile.facts.length) lines.push(`You remember about them: ${profile.facts.join(" ")}`);
+  if (profile.memory && asItself(scene)) lines.push(...notes(profile.memory, id, profile.unwritten.filter((x) => x.self)));
   return lines.join("\n");
 }
 
@@ -191,8 +193,6 @@ async function ask({ model, messages, schema, signal, onText, temperature, lengt
   }
 }
 
-export const OPENING = "(The learner has just arrived. Greet them in one short line and ask your first question.)";
-
 /** Drops the oldest exchanges in blocks, so the start stays the same for many turns. */
 export function recent(messages) {
   const extra = messages.length - 41;
@@ -201,8 +201,12 @@ export function recent(messages) {
 
 const withSystem = (system, messages) => [{ role: "system", content: system }, ...recent(messages)];
 
+/** Ends after the first question mark, because the model at times adds the question in English. */
+const oneQuestion = (text) => text.match(/^[^?？]*[?？]["'”’»)]*/)?.[0] ?? text;
+
 /** What the tutor says, from the two fields it is written in. The question may have been put in both. */
-const spoken = (reply, question) => (!question.trim() || reply.includes(question.trim()) ? reply : reply.trim() ? reply.trimEnd() + (/\p{Script=Han}/u.test(reply) ? "" : " ") + question.trim() : question);
+const spoken = (reply, question) => joined(reply, oneQuestion(question));
+const joined = (reply, question) => (!question.trim() || reply.includes(question.trim()) ? reply : reply.trim() ? reply.trimEnd() + (/\p{Script=Han}/u.test(reply) ? "" : " ") + question.trim() : question);
 
 /** What the tutor says, out of JSON that may still be arriving. Null before the first word. */
 export function partialReply(json) {
@@ -364,7 +368,7 @@ fits: true if the learner's sentence says what was asked, whatever its errors. f
 // ---- Recap --------------------------------------------------------------------
 
 /** `scene.aim`, if any, is what the learner had to achieve. The recap then says whether they did. */
-export function writeRecap({ id, profile, scene, person, turns, ...options }) {
+export function writeRecap({ id, profile, scene, person, self, turns, ...options }) {
   const chinese = id === "zh";
   const system = [
     `You keep the learning record of one adult, an English speaker learning ${languageName(id)} at level ${profile.level}.`,
@@ -372,18 +376,24 @@ export function writeRecap({ id, profile, scene, person, turns, ...options }) {
     "Write in English, except for quoted sentences and card fronts and examples. Judge only what the transcript shows, and quote only what is in it.",
     "summary: one or two sentences on what they managed to talk about, addressed to them as you. went_well: one specific thing they said correctly, quoted from a line that is not marked as having a mistake.",
     "mistakes: the updated list of recurring error patterns, most important first, taken from the record and the corrections only. Merge duplicates. Leave it empty if there are none.",
-    "facts: the updated list of lasting facts the learner stated about themselves, as short English sentences. Has a sister in Lyon is a lasting fact. Worked late yesterday and Is tired are not, so leave such things out. Leave out health, money and other sensitive matters. Never include facts about the tutor.",
     "next_focus: one concrete thing to practise next time.",
     ...(person ? [`memory: one or two short sentences in English on how it ended between the learner and ${person.name}, and what ${person.name} will remember about the learner: a promise, a favour, a quarrel, something they told. Write in the past tense and call them ${person.name} and the learner.`] : []),
+    ...(self ? [
+      "memory: one or two short sentences in English on what you, the tutor, will remember of this conversation: what it was about, the most telling detail, and anything you told about yourself or promised. Write in the past tense and call them the tutor and the learner, and the learner they.",
+      "new_facts: lasting facts that the learner stated about themselves and that are not in the record yet, as short English sentences without a subject, such as: Has a sister in Lyon. Their name counts. Worked late yesterday and Is tired are not lasting, so leave such things out. Only what the learner said counts, not what the tutor said or guessed. Empty if there is nothing new.",
+      "outdated: the numbers of the facts in the record that the learner has now said to be wrong or no longer true. Usually empty.",
+      "ask_next: what a friend would ask about next time, because it was still to come or unfinished for the learner when the conversation ended, such as: The learner was going to paint the kitchen on Saturday. Name the day if the learner did. Only plans and events that the learner told about. Usually empty.",
+      "Leave health, money, religion, politics and other sensitive matters out of memory, new_facts and ask_next.",
+    ] : []),
     ...(scene.aim ? [`reached: true only if the transcript shows that the learner themselves achieved all of this: ${scene.aim}`] : []),
     `cards: three to six useful words or short phrases from the transcript, not trivial for their level. front is in ${languageName(id)}, back is its English meaning, example is one short sentence in ${languageName(id)}.${chinese ? " pinyin is the tone-marked pinyin of front." : ""}`,
   ].join("\n");
-  const record = JSON.stringify({ mistakes: profile.mistakes.map(({ pattern, said, better }) => ({ pattern, said, better })), facts: profile.facts });
+  const record = JSON.stringify({ mistakes: profile.mistakes.map(({ pattern, said, better }) => ({ pattern, said, better })), ...(self && { facts: profile.facts.map((x, i) => `${i + 1}. ${x}`) }) });
   const transcript = turns.map((t) => `${t.who === "tutor" ? "Tutor" : t.fix ? "Learner (has a mistake)" : "Learner"}: ${t.text}`).join("\n");
   const fixes = turns.filter((t) => t.fix).map((t) => `"${t.fix.said}" should be "${t.fix.better}": ${t.fix.why}`).join("\n");
   return ask({
     ...options,
-    schema: recapSchema(chinese, person, scene.aim),
+    schema: recapSchema(chinese, person, scene.aim, self),
     length: 2000,
     messages: [
       { role: "system", content: system },
