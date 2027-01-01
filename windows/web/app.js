@@ -218,7 +218,7 @@ const offer = ({ id, about, start }) => `<p id="about">${about}</p>
 
 const homeNotices = () => {
   const l = current();
-  return `${isSlow() ? `<p class="problem notice">Replies will be slow, because only ${placed()} run on the graphics card. <button data-do="go" data-arg="settings">What to do</button></p>` : ""}${lacksHearing() ? `<p class="notice">Orbish cannot hear ${l.name} yet, so you answer by typing. <button data-do="downloadHearing">Download listening for this PC, ${HEARING_SIZE[store.state.current]}</button></p>` : ""}`;
+  return `<div class="notices">${isSlow() ? `<p class="problem notice">Replies will be slow, because only ${placed()} run on the graphics card. <button data-do="go" data-arg="settings">What to do</button></p>` : ""}${lacksHearing() ? `<p class="notice">Orbish cannot hear ${l.name} yet, so you answer by typing. <button data-do="downloadHearing">Download listening for this PC, ${HEARING_SIZE[store.state.current]}</button></p>` : ""}</div>`;
 };
 
 /** Today's plan, made anew each day. What is ticked off stays until then. */
@@ -904,8 +904,14 @@ let eraseArmed = false;
 
 const SCREENS = { setup: setupScreen, home, welcome: welcomeScreen, situations: situationsScreen, stories: storiesScreen, story: storyScreen, lessons: lessonsScreen, quiz: quizScreen, encounter: encounterScreen, talk: talkScreen, recap: recapScreen, practise: practiseScreen, review: reviewScreen, progress: progressScreen, shop: shopScreen, settings: settingsScreen };
 
+let rendered; // the screen that is shown
+
 function render() {
+  const { top, of } = { top: $(".page")?.scrollTop, of: rendered };
   app.innerHTML = SCREENS[view]();
+  rendered = view;
+  // A change on a page does not send the learner back to its top.
+  if (top && of === view && $(".page")) $(".page").scrollTop = top;
   enliven($("#stage"), store.state.motion);
   showLights(store.state.lights, loud);
   if (view === "talk") scrollDown();
