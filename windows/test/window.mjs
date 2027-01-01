@@ -108,10 +108,10 @@ app.on("web-contents-created", (_, page) => {
   page.once("did-finish-load", () => {
     say("shown");
     page.once("did-finish-load", () => app.exit(asked === 1 ? 0 : 2));
-    page.forcefullyCrashRenderer();
+    process.kill(page.getOSProcessId(), "SIGKILL");
   });
 });
-setTimeout(() => app.exit(3), 90000); // where crashes are written down, one can take long
+setTimeout(() => app.exit(3), 30000);
 `);
 assert.equal(await new Promise((resolve) => spawn(electron, ["-r", watch, `--log-net-log=${join(home, "net.json")}`, ...args], { env, stdio: ["ignore", "inherit", "ignore"] }).on("exit", resolve)), 0);
 assert.match(readFileSync(join(home, "Orbish", "log.txt"), "utf8"), /The window stopped: /);
