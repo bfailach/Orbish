@@ -11,17 +11,21 @@ first. Its folder can be deleted afterwards.
 
 ## Set up
 
-1. Update the graphics driver with AMD Software: Adrenalin Edition.
+1. Update the driver of your graphics card, with the program of its maker.
 2. Install Ollama from <https://ollama.com/download/windows>. No account is needed.
-3. Extract the whole zip into a folder where it can stay, then open `Orbish.exe` there.
-   Windows may ask you to confirm, because the file came from the internet and is not signed.
+3. Open `Orbish-Setup.exe` and press Install. It needs no administrator rights. Windows may ask
+   you to confirm, because the file came from the internet and is not signed.
 4. Press Download when Orbish offers the language model (about 8 GB, once), and then
    Orby's voices (about 0.5 GB, once).
 5. Press Download listening for this PC, once for Chinese (about 160 MB) and once for Italian
    and French together (about 490 MB). Until then you answer by typing.
 
-The first start adds Orbish to the Start menu. No browser is needed. To remove Orbish, delete
-its folder and its entry in the Start menu.
+Orbish is then in the Start menu. No browser is needed. To update it, close it and open the newer
+`Orbish-Setup.exe`. To remove it, use Windows Settings, Apps. Your progress is kept either way.
+
+The zip holds the same program for use without installing. Extract all of it into a folder where it can
+stay, and open `Orbish.exe` there. To remove that one, delete its folder and its entry in the Start menu.
+If you install Orbish later, the folder can go: progress and downloads are kept elsewhere.
 
 Press the space bar or the microphone button to speak. Close the window to finish: that
 also frees the graphics card. A conversation is saved after every answer, so closing the window
@@ -126,7 +130,7 @@ Settings switches the sounds and the movement off.
 
 - **Answers are slow.** Settings, Performance says how many of the model's layers run on
   the graphics card and how long the last reply took. If some layers run on the processor,
-  close games and other programs that use the card, update the AMD driver and Ollama, and
+  close games and other programs that use the card, update its driver and Ollama, and
   restart the PC, or choose the smaller model. Do not rely on `ollama ps`: with a model that
   has a helper model, it can say 100% GPU when that is not so.
 - **There is no microphone button.** Download listening for this PC, offered on the first
@@ -137,12 +141,14 @@ Settings switches the sounds and the movement off.
   attempt to listen ended.
 - **A language stays silent.** In Settings, download Orby's own voices. No Windows
   voice is needed.
+- **The window stopped.** Choose Try again. A conversation is saved after every answer.
 - **Orbish does not open.** The reason is in `%LOCALAPPDATA%\Orbish\log.txt`.
 
 ## What leaves this PC
 
 Nothing you say or write does, nor what the tutors answer. The internet is only used to download
-the language model, the voices and the recognizers.
+the language model, the voices and the recognizers. Up to version 0.26.1 the window also asked Google for
+a spelling dictionary when it started, which Orbish never used. It sent nothing of yours.
 
 Learning data is in `%APPDATA%\Orbish\data.json`. The folder `copies` beside it keeps the data
 of the last seven days on which you used Orbish. In Settings you can go back to a copy, or save a
@@ -201,6 +207,8 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
 - `main.mjs` opens the window, adds the entry in the Start menu, and starts and ends the server.
 - `server.mjs` is the server that only this PC can reach. It runs in a process of its own.
 - `copies.mjs` writes the learning data safely, and keeps the copies.
+- `installer/orbish.nsi` makes `Orbish-Setup.exe` with [NSIS](https://nsis.sourceforge.io). It installs into
+  `%LOCALAPPDATA%\Programs\Orbish`.
 - `folders.mjs` says where Orbish keeps its files.
 - `voices.mjs` and `unpack.mjs` download Orby's voices and speak with them.
 - `hearing.mjs` recognizes speech, and `silero_vad.onnx` tells it where speech begins and ends.
@@ -230,14 +238,14 @@ To work on it, with Node.js 22 or later:
     npm test
     PLAYWRIGHT=/path/to/playwright node test/screens.mjs <output folder>
     PLAYWRIGHT=/path/to/playwright node test/window.mjs <output folder>
-    ./package.sh <output folder>
+    ./package.sh <output folder>   # needs Wine outside Windows, and takes some minutes
 
 The screen and window tests need port 11434, so stop Ollama first.
 
 ## Voices and licenses
 
 Orbish itself is free software under the GNU Affero General Public License, version 3
-(`LICENSE`, or `LICENSE.txt` in the zip). Its source is at <https://github.com/bfailach/Orbish>.
+(`LICENSE`, or `LICENSE.txt` beside the program). Its source is at <https://github.com/bfailach/Orbish>.
 
 The voices are downloaded from the releases of
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and are not part of this

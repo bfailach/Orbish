@@ -16,7 +16,7 @@ import { placement } from "./placement.mjs";
 import * as tones from "./tones.mjs";
 import * as voices from "./voices.mjs";
 
-const VERSION = "0.26.1";
+const VERSION = "0.26.2";
 const PORT = 47813;
 const PAGE = `http://localhost:${PORT}`;
 const OLLAMA = "http://127.0.0.1:11434";
@@ -79,7 +79,7 @@ async function handle(request, response) {
   response.setHeader("X-Orbish", VERSION);
   response.setHeader("Cache-Control", "no-store");
   response.setHeader("X-Content-Type-Options", "nosniff");
-  response.setHeader("Content-Security-Policy", "default-src 'self'; media-src blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+  response.setHeader("Content-Security-Policy", "default-src 'self'; media-src blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
   response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
 
   const { pathname } = new URL(request.url, PAGE);
@@ -136,7 +136,8 @@ let saving = Promise.resolve();
 
 async function writeData(request, response) {
   const data = await readJSON(request, MAX_DATA);
-  if (data === undefined) return answer(response, 400, "not valid data");
+  // Nothing but learning data may take the place of learning data.
+  if (!data?.version || typeof data.languages !== "object" || !data.languages) return answer(response, 400, "not valid data");
   await inTurn(async () => {
     // Without a copy, saving is still better than not saving.
     await copies.keepDay(DATA).catch((error) => console.error("No copy of the last day:", error));

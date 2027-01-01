@@ -57,8 +57,19 @@ const empty = () => ({
   languages: Object.fromEntries(Object.keys(LANGUAGES).map((id) => [id, emptyLanguage()])),
 });
 
+/**
+ * Whether the lists of `saved` are lists and its groups are groups, as in `model`. Anything else
+ * would stop the first screen that reads it. What is missing is fine: `merge` fills it in.
+ */
+const fits = (saved, model) => Object.entries(model).every(([key, value]) => {
+  const mine = saved[key];
+  if (mine === undefined || value === null || typeof value !== "object") return true;
+  return Array.isArray(value) ? Array.isArray(mine) : mine !== null && typeof mine === "object" && !Array.isArray(mine);
+});
+
 function merge(saved) {
   const base = empty();
+  if (!fits(saved, base) || !fits(saved.memory ?? {}, base.memory) || !Object.keys(LANGUAGES).every((id) => fits(saved.languages?.[id] ?? {}, emptyLanguage()))) throw new Error("the data is damaged");
   const state = { ...base, ...saved, languages: base.languages, memory: saved.memory ? { ...base.memory, ...saved.memory } : fromLanguages(saved.languages ?? {}) };
   for (const id of Object.keys(LANGUAGES)) {
     const mine = (state.languages[id] = { ...emptyLanguage(), ...saved.languages?.[id] });
@@ -78,7 +89,7 @@ export let state = empty();
 export async function load() {
   const response = await fetch("/data");
   if (!response.ok) throw new Error("the data file could not be read");
-  if (response.status !== 204) state = merge(await response.json());
+  if (response.status !== 204) state = parse(await response.text());
 }
 
 let onSaveError = () => {};
