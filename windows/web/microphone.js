@@ -48,14 +48,19 @@ export async function takeDown(language, pause, { expecting, cancel, finish, onL
     await context.resume();
     onListening();
 
+    let next = BETWEEN;
     for (;;) {
-      await wait(BETWEEN, cancel, finish);
+      await wait(next, cancel, finish);
+      const asked = performance.now();
       const ending = finish.aborted;
       const lasted = (length / RATE) * 1000;
       const recording = new Blob(parts);
       const { text, silence } = await writeDown(language, recording, cancel, expecting);
       if (text) onPartial(text);
       if (ending || lasted > LONGEST || (text ? silence >= pause : lasted > NOTHING)) return { text, recording };
+      // Ask again just when the pause will be long enough, if that is sooner.
+      const left = pause - silence - (performance.now() - asked);
+      next = text ? Math.max(20, Math.min(BETWEEN, left)) : BETWEEN;
     }
   } finally {
     microphone.getTracks().forEach((track) => track.stop());

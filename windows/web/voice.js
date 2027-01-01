@@ -227,9 +227,22 @@ export function startSpeaking(id, { rate, voiceName, onStart = () => {}, onPart 
   const mine = turn;
   const { signal } = (making = new AbortController());
   const parts = [];
+  const made = []; // the sound of each part in the tutor's own voice, or a promise of it
+  let playing = 0;
+  let names = null;
   let taken = 0;
   let complete = false;
   let wake = () => {};
+
+  /** Makes the sound of the next parts as soon as their words are known, so that no part waits for it. */
+  const makeAhead = () => {
+    if (names?.[0] !== OWN || signal.aborted) return;
+    for (let i = playing; i < Math.min(parts.length, playing + 1 + AHEAD); i++) {
+      if (made[i]) continue;
+      made[i] = makeHere(parts[i], id, rate, signal);
+      made[i].catch(() => {}); // reported when it is awaited
+    }
+  };
 
   const update = (text, isComplete = false) => {
     if (complete || turn !== mine) return;
@@ -238,6 +251,7 @@ export function startSpeaking(id, { rate, voiceName, onStart = () => {}, onPart 
       taken += part.length;
     }
     complete = isComplete;
+    makeAhead();
     wake();
   };
   /** Waits for a part to be known. Resolves undefined after the last. */
@@ -262,16 +276,20 @@ export function startSpeaking(id, { rate, voiceName, onStart = () => {}, onPart 
 
   const run = async () => {
     await loaded;
-    const names = choices(id, voiceName);
+    names = choices(id, voiceName);
     if (!names.length) return "missing";
     for (let i = 0; ; ) {
+      playing = i;
       const part = await partAt(i);
       if (turn !== mine) return "stopped";
       if (part === undefined) return "done";
       let count = 1;
       try {
-        if (names[0] === OWN) await playHere(part, id, rate, signal, heard(i), parts[i + 1]);
-        else {
+        if (names[0] === OWN) {
+          makeAhead();
+          await playHere(made[i], rate, signal, heard(i));
+          made[i] = null; // the sound is large
+        } else {
           count = together(parts, i);
           await playInWindows(parts.slice(i, i + count).join(""), windowsVoices(id).find((v) => v.name === names[0]), rate, heard(i));
         }
@@ -378,22 +396,17 @@ function wavHeader(length) {
 const askHere = (body, signal) =>
   fetch("/speak", { method: "POST", headers: { "content-type": "application/json", "x-orbish": "1" }, body: JSON.stringify(body), signal });
 
-let ahead = null; // { key, sound }: the next part, prepared while this one plays
+const AHEAD = 2; // parts that are made while another one plays
 
-async function playHere(text, id, rate, signal, onPlaying, following) {
-  const make = async (part) => {
-    const response = await askHere({ language: id, text: part, speed: rate }, signal);
-    if (!response.ok) throw new Error(`speaking failed: ${response.status}`);
-    return response.blob();
-  };
-  const key = (part) => JSON.stringify([id, rate, part]);
-  const sound = await (ahead?.key === key(text) ? ahead.sound : make(text));
-  ahead = null;
+async function makeHere(text, id, rate, signal) {
+  const response = await askHere({ language: id, text, speed: rate }, signal);
+  if (!response.ok) throw new Error(`speaking failed: ${response.status}`);
+  return response.blob();
+}
+
+async function playHere(making, rate, signal, onPlaying) {
+  const sound = await making;
   if (signal.aborted) return;
-  if (following) {
-    ahead = { key: key(following), sound: make(following) };
-    ahead.sound.catch(() => {}); // reported when it is awaited
-  }
   const url = URL.createObjectURL(sound);
   const player = new Audio(url);
   const move = await sound.arrayBuffer().then((file) => loudness(file, player)).catch(() => rhythm(rate).move);
