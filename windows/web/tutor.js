@@ -77,9 +77,9 @@ const languageName = (id) => (id === "zh" ? "Mandarin Chinese" : LANGUAGES[id].n
  */
 const HELPERS = {
   en: { name: "English", field: "english", you: "you", speaker: "an English speaker" },
-  it: { name: "Italian", field: "italian", you: 'the informal "tu"', speaker: "an Italian speaker", role: "un vicino timido con un cane" },
-  fr: { name: "French", field: "french", you: 'the informal "tu"', speaker: "a French speaker", role: "un voisin timide avec un chien" },
-  zh: { name: "simplified Chinese (简体中文)", field: "chinese", you: '"你"', speaker: "a Chinese speaker", role: "一个牵着狗的害羞邻居" },
+  it: { name: "Italian", field: "italian", you: 'the informal "tu"', speaker: "an Italian speaker", so: "in italiano", role: "un vicino timido con un cane" },
+  fr: { name: "French", field: "french", you: 'the informal "tu"', speaker: "a French speaker", so: "en français", role: "un voisin timide avec un chien" },
+  zh: { name: "simplified Chinese (简体中文)", field: "chinese", you: '"你"', speaker: "a Chinese speaker", so: "用简体中文", role: "一个牵着狗的害羞邻居" },
 };
 const help = (id) => HELPERS[helper(id)];
 /** The same exercise or question, with the learner's language under the name that the app uses. */
@@ -129,7 +129,7 @@ ${said}
 ${checkRules(id)}`;
 
 /** In a talk in one language the model easily goes on in it where it should explain. */
-const explained = (id) => (helper(id) === "en" ? "in English" : `in ${help(id).name}, not in ${languageName(id)},`);
+const explained = (id) => (helper(id) === "en" ? "in English" : `in ${help(id).name} (${help(id).so}), neither in ${languageName(id)} nor in English,`);
 
 const checkRules = (id) => `better: the same sentence with real errors of grammar or word choice corrected, as a native speaker would say it, changing as little as possible. If a native speaker could say the sentence as it is, copy it exactly. Ignore punctuation, capitals and spelling, and do not change style.${id === "zh" ? "\npinyin: the tone-marked pinyin of better." : ""}
 why: one short sentence ${explained(id)} that names the error and the rule, or empty if you changed nothing.`;
