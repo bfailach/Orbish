@@ -1,30 +1,19 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
-    <img src="docs/images/banner-dark.svg" alt="Orbish: learn a language by speaking it" width="100%">
-  </picture>
+  <img src="docs/images/hero.webp" alt="Orbish. Speak with Orby: learn a language by speaking it" width="100%">
 </p>
 
 <p align="center">
-  <strong>Learn Italian, French or Mandarin by talking to a glass orb.</strong><br>
-  Orby listens, answers aloud and puts your mistakes right, and all of it runs on your own PC.
+  <a href="#get-orbish"><img src="docs/images/pill-get.webp" alt="Get Orbish" height="44"></a>&nbsp;
+  <a href="#your-first-conversation"><img src="docs/images/pill-start.webp" alt="First conversation" height="44"></a>&nbsp;
+  <a href="windows/README.md"><img src="docs/images/pill-guide.webp" alt="User guide" height="44"></a>&nbsp;
+  <a href="#what-comes-next"><img src="docs/images/pill-next.webp" alt="What comes next" height="44"></a>
 </p>
 
-<p align="center">
-  <a href="windows/package.json"><img alt="Version" src="https://img.shields.io/github/package-json/v/bfailach/trevoci?filename=windows%2Fpackage.json&style=flat-square&color=9a8cff&label=version"></a>
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square">
-  <img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-2b2e3a?style=flat-square&logo=electron&logoColor=9feaf9">
-  <img alt="Language model: Gemma 4, through Ollama" src="https://img.shields.io/badge/Gemma_4-Ollama-f06ab8?style=flat-square&logo=ollama&logoColor=white">
-  <img alt="No account, no key" src="https://img.shields.io/badge/account-none-7fd8a4?style=flat-square">
-</p>
+Orbish is a Windows app for learning **Italian, French or Mandarin** by speaking it. You talk, and Orby, a glass orb with a pixel face, answers aloud at your level. The language model, the voices and the speech recognition run on your own PC, so there is no account, key or fee, and nothing you say leaves it.
 
-<p align="center">
-  <a href="#get-orbish"><strong>Get Orbish</strong></a> ·
-  <a href="#features">Features</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="windows/README.md">User guide</a> ·
-  <a href="#working-on-it">Working on it</a>
-</p>
+## Talk
+
+Talk about anything, or act out a situation such as ordering lunch or fixing the hotel room. If your sentence had a mistake, the wrong words are struck out, the right ones stand beside them, and one line says why. Then you can say it again.
 
 <p align="center">
   <img src="docs/images/orbish-demo.webp" alt="A conversation in Italian: Orby asks what you did last night, you answer with a mistake, and Orby strikes out the wrong word, shows the right one and asks the next question" width="100%">
@@ -32,49 +21,43 @@
   <sub>Recorded in the app, with prepared sentences in place of the language model and the microphone.</sub>
 </p>
 
-## About
+*Random encounter* makes up a new situation each time, and something always goes wrong halfway. In Mandarin, Orbish also draws the pitch of each syllable you said beside Orby's. It is a picture, not a score.
 
-Orbish is a desktop app for learning a language by speaking it. You talk, and Orby, an orb with a pixel face, answers aloud in Italian, French or Mandarin, at your level. If your sentence had a mistake, you see what was wrong and why, and you can say it again.
+## Learn
 
-Around the conversation there is a whole course: lessons, situations to act out, stories to retell and cards to review, with a plan made anew each day. The language model, the voices and the speech recognition run on your PC, so there is no account, key or fee, and nothing you say leaves it.
-
-## Features
+The lessons are a map: one path with eight lessons for each level from A0 to B2, and branches for the topics you like. Each lesson teaches five phrases and ends in a situation that calls for them.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/features-light.svg">
-    <img src="docs/images/features-dark.svg" alt="Features: talk with Orby, corrections, 40 lessons, 60 stories, spoken review, mistake practice, Mandarin tones, Orby remembers, on your PC, sparks" width="100%">
-  </picture>
+  <img src="docs/images/lessons.jpg" alt="The map of lessons at level A2, with the topics music and food branching off the path" width="100%">
 </p>
 
-<details>
-<summary><strong>Feature details</strong></summary>
+There are also sixty short stories in each language. You listen, read along, then tell the story in your own words.
 
-- **Talk with Orby** about anything, or act out a situation such as ordering lunch or fixing the hotel room. *Random encounter* makes up new ones, and something always goes wrong halfway.
-- **Corrections** as you talk: the wrong words struck out, the right ones beside them, and one sentence on why.
-- **40 lessons** on a map, eight for each level from A0 to B2, with branches for the topics you like. Each one teaches five phrases and ends in a situation that calls for them.
-- **60 stories** in each language: listen, read along, then tell it in your own words.
-- **Spoken review**: cards return after 1, 3, 7, 16, 35 and 80 days, and you answer them aloud.
-- **Mistake practice** for what keeps going wrong. After three passes on different days, the mistake leaves the list.
-- **Mandarin tones**: the pitch of each syllable you said, drawn beside Orby's. It is a picture, not a score.
-- **Orby remembers** lasting facts about you, your plans and what you talked about. You can correct all of it, or let Orby forget it.
-- **Four languages for the app itself**: English, Italian, French and Chinese.
-- **Sparks**, earned by learning, buy colours, faces and things to wear for Orby. No real money is involved.
+<p align="center">
+  <img src="docs/images/stories.webp" alt="Sixty stories, on twelve topics from music to history" width="100%">
+</p>
 
-</details>
+## Review
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/images/lessons.jpg" alt="The map of lessons at level A2, with topics branching off the path"></td>
-    <td width="33%"><img src="docs/images/stories.jpg" alt="The story The old piano, ready to listen to"></td>
-    <td width="33%"><img src="docs/images/shop.jpg" alt="The shop, with Orby trying on headphones"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Lessons</sub></td>
-    <td align="center"><sub>Stories</sub></td>
-    <td align="center"><sub>Shop</sub></td>
-  </tr>
-</table>
+What you learn comes back as cards, at longer and longer intervals, and you answer them aloud. A mistake that keeps returning gets exercises of its own, and leaves the list after three passes on different days.
+
+<p align="center">
+  <img src="docs/images/review.webp" alt="Say it aloud: cards come back after 1, 3, 7, 16, 35 and 80 days" width="100%">
+</p>
+
+## Progress
+
+Orby remembers what lasts about you, what you were going to do and what you talked about, and asks how it went. You can correct all of it, or let Orby forget it.
+
+<p align="center">
+  <img src="docs/images/memory.webp" alt="Orby remembers: has a dog called Pepe, starts a new job in March, is going to cook on Saturday. Each can be changed or forgotten" width="100%">
+</p>
+
+Learning also earns sparks, which buy colours, faces and things to wear for Orby. No real money is involved.
+
+<p align="center">
+  <img src="docs/images/shop.jpg" alt="The shop, with Orby trying on headphones" width="100%">
+</p>
 
 ## Get Orbish
 
@@ -90,7 +73,7 @@ npm start
 > [!NOTE]
 > There is no ready-made download of the current version yet. [`package.sh`](windows/package.sh) makes a zip with `Orbish.exe`, which needs neither Git nor Node.js. It is not code-signed, so Windows may ask you to confirm the first time.
 
-## Quick start
+## Your first conversation
 
 1. Open Orbish and download what it offers: the language model, Orby's voices (about 0.5 GB) and listening for your language (160 MB for Chinese, 490 MB for Italian and French together). This happens once.
 2. Choose a language, what you like, your minutes for each day and your level. If you are not sure of the level, take the test.
@@ -113,7 +96,7 @@ The [user guide](windows/README.md) covers every screen, what to do if something
 
 </details>
 
-## How it works
+## What happens when you speak
 
 Each answer passes through three models, all of them on your PC:
 
@@ -125,6 +108,25 @@ The internet is only used for the downloads. What you learn is kept in one file 
 
 > [!IMPORTANT]
 > A model of this size misses some mistakes, and sometimes corrects a sentence that was fine. No native speaker has checked the lesson phrases yet. Treat a correction as good advice, not as a rule book. The guide lists [all the limits](windows/README.md#limits) and [the studies behind the method](windows/README.md#what-the-method-rests-on).
+
+## What comes next
+
+<p align="center">
+  <img src="docs/images/roadmap.webp" alt="The roadmap as a map of lessons, in three rows: next, then and later" width="100%">
+</p>
+
+These are ideas, not promises, and the order may change. They come from an audit of the app, which looked for what gets in the way of learning.
+
+<details>
+<summary><strong>The same as a list</strong></summary>
+
+- **Next, understand more:** click any word for its meaning and sound, a list of your own cards, asking why something was wrong, and rereading past conversations.
+- **Then, listen better:** corrections that accept everyday speech, faster listening in long answers, cards to listen to, and a daily reminder.
+- **Later, go further:** reviews that adapt to you, short grammar pages, lessons and stories for C1, and a trial of feedback on single sounds.
+
+A public release also needs a signed download, a licence, and a notice when there is a new version.
+
+</details>
 
 ## Working on it
 
@@ -145,7 +147,7 @@ PLAYWRIGHT=/path/to/playwright node test/window.mjs <output folder>
 
 The guide says [what each file does](windows/README.md#how-it-is-put-together).
 
-## Project structure
+Where things are:
 
 ```text
 windows/      The current app (Electron and plain JavaScript)
@@ -158,31 +160,6 @@ docs/images/  Those images
 ```
 
 Orbish was called Trevoci up to version 0.13, and the repository still is.
-
-## Roadmap
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/roadmap-light.svg">
-    <img src="docs/images/roadmap-dark.svg" alt="Roadmap drawn as the lesson map: what is shipped in 0.26, then ideas for next, then and later, up to a public release" width="100%">
-  </picture>
-</p>
-
-The roadmap is drawn like the lesson map: each row is a theme, read from left to right. It comes from an audit of the app, which looked for what gets in the way of learning.
-
-<details>
-<summary><strong>Roadmap as a list</strong></summary>
-
-| Theme | Shipped | Next | Then | Later |
-| --- | --- | --- | --- | --- |
-| Words | ✅ 60 stories in each language | Click any word for its meaning, sound and a card | A card list to search, edit and add to | Lessons and stories for C1 |
-| Correction | ✅ Corrections and mistake practice | Accept everyday speech | Ask why, with two examples | Short grammar pages |
-| Memory | ✅ Orby remembers you and your plans | Conversation history | Listening cards | Reviews that adapt to you |
-| Speech | ✅ Voices and listening on your PC | Faster listening in long answers | A daily reminder in Windows | Pronunciation of single sounds, as a trial |
-
-**Public release**: a signed download, a licence, and a notice when there is a new version.
-
-</details>
 
 ## Licence
 
