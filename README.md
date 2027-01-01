@@ -16,9 +16,7 @@ Orbish is a Windows app for learning **Italian, French or Mandarin** by speaking
 Talk about anything, or act out a situation such as ordering lunch or fixing the hotel room. If your sentence had a mistake, the wrong words are struck out, the right ones stand beside them, and one line says why. Then you can say it again.
 
 <p align="center">
-  <img src="docs/images/orbish-demo.webp" alt="A conversation in Italian: Orby asks what you did last night, you answer with a mistake, and Orby strikes out the wrong word, shows the right one and asks the next question" width="100%">
-  <br>
-  <sub>Recorded in the app, with prepared sentences in place of the language model and the microphone.</sub>
+  <img src="docs/images/talk.jpg" alt="A conversation in Italian: in Ieri sera ho andato al cinema, ho is struck out and sono stands beside it, and Orby asks which film you saw" width="100%">
 </p>
 
 *Random encounter* makes up a new situation each time, and something always goes wrong halfway. In Mandarin, Orbish also draws the pitch of each syllable you said beside Orby's. It is a picture, not a score.
@@ -61,17 +59,14 @@ Learning also earns sparks, which buy colours, faces and things to wear for Orby
 
 ## Get Orbish
 
-You need a Windows PC with a graphics card that can hold the language model (a download of about 8 GB, or 7 GB for the smaller one), [Ollama](https://ollama.com/download/windows), [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org) 22 or later. Then run it from the source:
+You need a Windows PC with a graphics card that can hold the language model: a download of about 8 GB, or 7 GB for the smaller one.
 
-```sh
-git clone https://github.com/bfailach/trevoci.git
-cd trevoci/windows
-npm ci
-npm start
-```
+1. Install [Ollama](https://ollama.com/download/windows), which runs the language model. No account is needed.
+2. Get **`orbish-windows-x.y.z.zip`** from the [latest release](https://github.com/bfailach/Orbish/releases/latest).
+3. Extract the whole zip into a folder where it can stay, and open `Orbish.exe` there.
 
 > [!NOTE]
-> There is no ready-made download of the current version yet. [`package.sh`](windows/package.sh) makes a zip with `Orbish.exe`, which needs neither Git nor Node.js. It is not code-signed, so Windows may ask you to confirm the first time.
+> The program is not code-signed yet, so Windows may warn you the first time. Choose **More info → Run anyway**. You can check the download against `SHA256SUMS.txt` in the release.
 
 ## Your first conversation
 
@@ -124,15 +119,18 @@ These are ideas, not promises, and the order may change. They come from an audit
 - **Then, listen better:** corrections that accept everyday speech, faster listening in long answers, cards to listen to, and a daily reminder.
 - **Later, go further:** reviews that adapt to you, short grammar pages, lessons and stories for C1, and a trial of feedback on single sounds.
 
-A public release also needs a signed download, a licence, and a notice when there is a new version.
+A public release also needs a signed download and a notice when there is a new version.
 
 </details>
 
 ## Working on it
 
-The app is plain JavaScript, with no build step. After `npm ci` in `windows/`:
+The app is plain JavaScript, with no build step. You need [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org) 22 or later, and Ollama:
 
 ```sh
+git clone https://github.com/bfailach/Orbish.git
+cd Orbish/windows
+npm ci
 npm start                          # opens the app
 npm test                           # unit tests
 ./package.sh <output folder>       # makes the Windows zip, in a Unix shell
@@ -155,12 +153,14 @@ windows/      The current app (Electron and plain JavaScript)
 ├── test/     Unit, screen and window tests
 └── *.mjs     Window, local server, voices, listening and tones
 android/      The first version, still named Trevoci; needs a Claude API key
-tools/        Scripts that draw and record the images of this page
+tools/        Scripts that make the images of this page
 docs/images/  Those images
 ```
 
-Orbish was called Trevoci up to version 0.13, and the repository still is.
+Orbish was called Trevoci up to version 0.13.
 
 ## Licence
 
-Orbish has no licence yet, so the code can be read here but not reused. The models, libraries and fonts it builds on have [licences of their own](windows/README.md#voices-and-licenses).
+Orbish is free software, released under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it, as long as you share your changes under the same licence.
+
+The voices, models, libraries and font it builds on have [licences of their own](windows/README.md#voices-and-licenses).

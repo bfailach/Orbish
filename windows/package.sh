@@ -33,6 +33,7 @@ cp -r main.mjs server.mjs copies.mjs folders.mjs voices.mjs hearing.mjs tones.mj
 (cd "$app" && npm ci --silent --omit=dev --os=win32 --cpu=x64)
 find "$app/node_modules" -type d -empty -delete
 sed 's/$/\r/' README.md > "$root/README.txt"
+sed 's/$/\r/' ../LICENSE > "$root/LICENSE.txt"
 
 rm -f "$out/orbish-windows-$version.zip"
 (cd "$build" && zip -qr "$out/orbish-windows-$version.zip" Orbish)

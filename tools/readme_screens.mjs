@@ -1,14 +1,12 @@
-// Records the demo of the README from the app itself, with a stand-in for Ollama, as in
-// windows/test/screens.mjs: what Orby and the learner say is written below. It also takes
-// two screens. Stop Ollama first, because this needs its port.
+// Takes the screens of the README from the app itself, with a stand-in for Ollama, as in
+// windows/test/screens.mjs: what Orby and the learner say is written below. Stop Ollama
+// first, because this needs its port.
 //
 //     npm ci --prefix windows
-//     PLAYWRIGHT=/path/to/playwright node tools/readme_demo.mjs    # writes docs/images
-//
-// Requires ffmpeg.
+//     PLAYWRIGHT=/path/to/playwright node tools/readme_screens.mjs    # writes docs/images
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +30,7 @@ const ollama = createServer(async (request, response) => {
   let body = "";
   for await (const chunk of request) body += chunk;
   const say = (part) => response.write(JSON.stringify(part) + "\n");
-  if (request.url === "/api/version") say({ version: "demo" });
+  if (request.url === "/api/version") say({ version: "screens" });
   else if (request.url === "/api/ps" || request.url === "/api/tags") say({ models: [{ name: "gemma4:12b" }] });
   else {
     const { format } = JSON.parse(body);
@@ -49,7 +47,7 @@ const ollama = createServer(async (request, response) => {
   response.end();
 }).listen(11434, "127.0.0.1");
 
-const home = mkdtempSync(join(tmpdir(), "orbish-demo-"));
+const home = mkdtempSync(join(tmpdir(), "orbish-screens-"));
 for (const recognizer of ["hearing", "hearing-european"]) mkdirSync(join(home, "Orbish", "voices", recognizer), { recursive: true });
 const start = { version: 1, welcomed: true, topics: ["music", "food", "films"], minutes: 20, sparks: 460, languages: { it: { level: "A2", lessonLevel: "A2" }, fr: { level: "A1", lessonLevel: "A1" }, zh: { level: "A0", lessonLevel: "A0" } } };
 mkdirSync(join(home, "Orbish"), { recursive: true });
@@ -59,7 +57,7 @@ process.on("exit", () => app.kill());
 for (let i = 0; i < 50 && !(await fetch(PAGE).catch(() => null)); i++) await wait(100);
 
 const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader"] });
-const context = await browser.newContext({ viewport: SIZE, permissions: ["microphone"] });
+const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: 2, permissions: ["microphone"] });
 // A voice that only takes its time.
 await context.addInitScript(() => {
   Object.defineProperty(window, "speechSynthesis", { value: Object.assign(new EventTarget(), {
@@ -69,70 +67,39 @@ await context.addInitScript(() => {
   }) });
   window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
 });
-// The stills, at twice the size.
-const stills = await (await browser.newContext({ viewport: SIZE, deviceScaleFactor: 2 })).newPage();
-await stills.goto(PAGE);
-await stills.click('[data-do="skipVoices"]');
-const still = async (name) => {
-  await wait(1500);
-  await stills.screenshot({ path: join(OUT, `${name}.jpg`), quality: 88 });
-};
-await stills.click('.tabs [data-arg="lessons"]');
-await still("lessons");
-await stills.click('.tabs [data-arg="home"]');
-await stills.click("text=Shop");
-await stills.click("text=Headphones");
-await still("shop");
-await stills.close();
-
 let heard = { text: "", silence: 0 };
 await context.route("**/hear?*", (route) => route.fulfill({ json: route.request().postDataBuffer()?.length ? heard : { text: "", silence: 0 } }));
 const page = await context.newPage();
 await page.goto(PAGE);
 await page.click('[data-do="skipVoices"]');
-await page.waitForSelector("#start");
-await page.waitForFunction(() => document.querySelector(".orb.live canvas")?.width > 100);
-await wait(1200);
+const shot = async (name) => {
+  await wait(1500);
+  await page.screenshot({ path: join(OUT, `${name}.jpg`), quality: 88 });
+};
+await page.click('.tabs [data-arg="lessons"]');
+await shot("lessons");
+await page.click('.tabs [data-arg="home"]');
+await page.click("text=Shop");
+await page.click("text=Headphones");
+await shot("shop");
 
-// The film: each frame as the browser draws it, with its time.
-const film = mkdtempSync(join(tmpdir(), "orbish-film-"));
-const frames = [];
-const camera = await context.newCDPSession(page);
-camera.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
-  const file = join(film, `${frames.length}.jpg`);
-  writeFileSync(file, Buffer.from(data, "base64"));
-  frames.push({ file, at: metadata.timestamp });
-  camera.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
-});
-await camera.send("Page.startScreencast", { format: "jpeg", quality: 95 });
-await wait(1500);
+// A conversation, up to its first correction.
+await page.click('.tabs [data-arg="home"]');
 await page.click("#start");
 await page.waitForSelector("#lines > .tutor.ready");
 await page.waitForSelector("#stage.idle", { timeout: 15000 });
-await wait(900);
 await page.keyboard.press("Space");
 await page.waitForSelector("#stage.listening");
-const words = SAID.split(" ");
-for (let i = 1; i <= words.length; i++) {
-  heard = { text: words.slice(0, i).join(" "), silence: 0 };
-  await wait(330);
-}
-await wait(500);
+heard = { text: SAID, silence: 0 };
+await wait(600);
 heard = { ...heard, silence: 2000 };
 await page.waitForSelector(".fix .better");
 await page.waitForSelector("#stage.talking");
 await page.waitForSelector("#stage.idle", { timeout: 15000 });
-await wait(2600);
-await camera.send("Page.stopScreencast");
-
-const list = frames.map(({ file, at }, i) => `file '${file}'\nduration ${Math.max(0.01, (frames[i + 1]?.at ?? at + 0.1) - at).toFixed(3)}`).join("\n");
-writeFileSync(join(film, "list.txt"), list);
-console.log(`${frames.length} frames in ${(frames.at(-1).at - frames[0].at).toFixed(1)} s`);
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(film, "list.txt"), "-vf", "fps=12", "-c:v", "libwebp_anim", "-quality", "72", "-compression_level", "4", "-loop", "0", join(OUT, "orbish-demo.webp")]);
+await shot("talk");
 
 await browser.close();
 ollama.close();
 app.kill();
-rmSync(film, { recursive: true });
 rmSync(home, { recursive: true });
 process.exit(0);
