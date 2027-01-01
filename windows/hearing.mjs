@@ -124,18 +124,29 @@ function findSpeech(samples) {
 
 const samplesOf = (recording) => Float32Array.from({ length: recording.length >> 1 }, (_, i) => recording.readInt16LE(i * 2) / 32768);
 
+let latest = { samples: new Float32Array(0) }; // what was decoded last, and the answer
+
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
 /** What the recognizer makes of the speech in some sound, and where it lies: `from` and `to`, in samples. Null without speech. */
 async function recognize(samples, language, expecting = false, hint = null) {
   const recognizer = await recognizerFor(language, expecting);
   const speech = findSpeech(samples);
   if (!speech) return null;
   const from = Math.max(speech[0] - BEFORE, 0);
+  const words = samples.slice(from, speech[1] + AFTER);
   const decode = (hint) => {
     const stream = hint ? recognizer.createStream(hint) : recognizer.createStream();
-    stream.acceptWaveform({ samples: samples.slice(from, speech[1] + AFTER), sampleRate: RATE });
+    stream.acceptWaveform({ samples: words, sampleRate: RATE });
     return recognizer.decodeAsync(stream);
   };
-  return { ...(await decode()), hinted: hint && (await decode(hint)), from, to: speech[1] };
+  // While the learner is silent, the same words come again and again. They are decoded once.
+  if (latest.recognizer !== recognizer || !same(latest.samples, words)) {
+    const answer = decode();
+    latest = { recognizer, samples: words, answer };
+    answer.catch(() => (latest = { samples: new Float32Array(0) }));
+  }
+  return { ...(await latest.answer), hinted: hint && (await decode(hint)), from, to: speech[1] };
 }
 
 /**
