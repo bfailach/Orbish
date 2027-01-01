@@ -1,0 +1,73 @@
+# Unit tests on Windows and Linux, the interface and the real window with stand-ins for
+# Ollama and the microphone, and the Windows download: made, installed, started and removed.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --audit-level=high
+
+  interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - run: npm ci
+      - name: Install Playwright beside the app
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools" "$RUNNER_TEMP/pictures"
+          npm install --prefix "$RUNNER_TEMP/tools" playwright@1.63.0
+          npx --prefix "$RUNNER_TEMP/tools" playwright install --with-deps chromium
+          echo "PLAYWRIGHT=$RUNNER_TEMP/tools/node_modules/playwright" >> "$GITHUB_ENV"
+      # Electron's own sandbox needs a helper that npm cannot install with the rights it wants.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Interface
+        run: node test/screens.mjs "$RUNNER_TEMP/pictures"
+      - name: Window
+        run: xvfb-run -a node test/window.mjs "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+
+  package:
+    uses: ./.github/workflows/package.yml

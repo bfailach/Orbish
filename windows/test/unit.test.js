@@ -202,6 +202,10 @@ test("a damaged backup changes nothing", () => {
   const before = store.exportData();
   assert.throws(() => store.importData("{}"));
   assert.throws(() => store.importData("nonsense"));
+  for (const wrong of [{ languages: { it: { mistakes: 5 } } }, { languages: { zh: { cards: {} } } }, { languages: { fr: { lessons: [] } } }, { languages: {}, topics: "music" }, { languages: {}, memory: { facts: null } }]) {
+    assert.throws(() => store.importData(JSON.stringify({ version: 1, ...wrong })), /damaged/, JSON.stringify(wrong));
+    assert.equal(store.exportData(), before);
+  }
   assert.equal(store.exportData(), before);
 });
 

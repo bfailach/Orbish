@@ -6,6 +6,7 @@
 # taken for a virus once. The installer is made by the official NSIS, a Windows
 # program, so Wine is needed elsewhere. Usage: ./package.sh <output folder>
 set -euo pipefail
+out=$(realpath "$1") # before the folder changes
 cd "$(dirname "$0")"
 
 ELECTRON_VERSION=v45.8.2
@@ -14,7 +15,6 @@ ELECTRON_SUM=995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3
 NSIS_VERSION=3.11
 NSIS_SUM=c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1
 
-out=$(realpath "$1")
 version=$(node -p 'require("./package.json").version')
 grep -q "VERSION = \"$version\"" server.mjs || { echo "server.mjs has another version than package.json" >&2; exit 1; }
 [ "v$(node -p 'require("./package.json").devDependencies.electron')" = "$ELECTRON_VERSION" ] || { echo "package.json has another version of Electron" >&2; exit 1; }

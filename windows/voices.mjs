@@ -99,32 +99,34 @@ export async function fetchModel({ name, sum }, url, onProgress, signal) {
   const hash = createHash("sha256");
   let done = 0;
   let shown = 0;
-  await pipeline(
-    Readable.fromWeb(response.body),
-    async function* (parts) {
-      for await (const part of parts) {
-        hash.update(part);
-        done += part.length;
-        if (Date.now() - shown > 300) {
-          shown = Date.now();
-          onProgress(done);
-        }
-        yield part;
-      }
-    },
-    createWriteStream(archive),
-    { signal },
-  );
-  onProgress(done);
-  const got = hash.digest("hex");
   try {
+    await pipeline(
+      Readable.fromWeb(response.body),
+      async function* (parts) {
+        for await (const part of parts) {
+          hash.update(part);
+          done += part.length;
+          if (Date.now() - shown > 300) {
+            shown = Date.now();
+            onProgress(done);
+          }
+          yield part;
+        }
+      },
+      createWriteStream(archive),
+      { signal },
+    );
+    onProgress(done);
+    const got = hash.digest("hex");
     if (got !== sum) throw new Error(`${url}: unexpected contents, checksum ${got}`);
     // Unpack beside the final place, and move there only once complete.
     await rm(partial, { recursive: true, force: true });
     await unpack(archive, partial);
     await rename(partial, join(folder, name));
   } finally {
+    // Also after a download that was stopped: it starts anew, so what came is of no use.
     await rm(archive, { force: true });
+    await rm(partial, { recursive: true, force: true });
   }
 }
 

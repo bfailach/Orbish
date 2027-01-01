@@ -111,6 +111,9 @@ assert.equal(await withHost("evil.example:47813"), 403);
 assert.equal((await fetch(`${PAGE}/data`, { method: "PUT", body: "{}" })).status, 403);
 assert.equal((await fetch(`${PAGE}/api/chat`, { method: "POST", body: "{}" })).status, 403);
 assert.equal((await fetch(`${PAGE}/data`, { method: "PUT", body: "{half", headers: { "x-orbish": "1" } })).status, 400);
+for (const body of ["null", "[]", "{}", '{"version":1}', '{"version":1,"languages":null}']) assert.equal((await fetch(`${PAGE}/data`, { method: "PUT", body, headers: { "x-orbish": "1" } })).status, 400, body);
+assert.equal((await fetch(`${PAGE}/%2e%2e/server.mjs`)).status, 404);
+assert.equal((await fetch(`${PAGE}/..%5cserver.mjs`)).status, 404);
 assert.equal((await fetch(`${PAGE}/api/delete`, { method: "POST", body: "{}", headers: { "x-orbish": "1" } })).status, 405);
 
 const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader"] });

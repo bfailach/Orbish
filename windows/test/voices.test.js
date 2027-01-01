@@ -29,6 +29,17 @@ test("a voice is unpacked only when its checksum is right", async (t) => {
   assert.deepEqual(readdirSync(folder), ["test"]);
 });
 
+test("a download that is stopped leaves nothing behind", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "orbish-voices-"));
+  await prepare(folder);
+  const stopped = new AbortController();
+  const server = createServer((_, response) => response.write(packed, () => setTimeout(() => stopped.abort(), 50)));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => (server.closeAllConnections(), server.close()));
+  await assert.rejects(fetchModel({ name: "test", sum: "any" }, `http://127.0.0.1:${server.address().port}`, () => {}, stopped.signal));
+  assert.deepEqual(readdirSync(folder), []);
+});
+
 test("a WAV file holds the samples it was given", () => {
   const file = wav(Float32Array.of(0, 1, -2), 24000);
   assert.equal(file.length, 50);
