@@ -3,8 +3,9 @@
 
 import { LANGUAGES } from "./languages.js";
 import { takeDown, writeDown } from "./microphone.js";
+import { tr } from "./texts.js";
 
-const ERRORS = {
+export const ERRORS = {
   "no-speech": "I heard nothing. Try again.",
   "audio-capture": "No microphone was found. Check it in Windows Settings, Sound.",
   "in-use": "Another program is using the microphone. Close it and try again.",
@@ -45,7 +46,7 @@ export function listen(id, pause, handlers) {
       session = null;
       lastListening = `${id}: ${heard ? "understood" : problem}`;
       if (heard) handlers.onHeard(heard, recording);
-      else handlers.onError(ERRORS[problem] ?? `Speech recognition stopped (${problem}). Try again.`, problem);
+      else handlers.onError(ERRORS[problem] ? tr(ERRORS[problem]) : tr`Speech recognition stopped (${problem}). Try again.`, problem);
     },
   });
 }

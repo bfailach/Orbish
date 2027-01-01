@@ -2,9 +2,9 @@
 // earned by learning, is never taken away for a mistake, and no real money is involved.
 
 import { localDay, minutesToday, save, state } from "./store.js";
+import { tr } from "./texts.js";
 
-export const MONEY = ["spark", "sparks"];
-export const money = (n) => `${n} ${MONEY[n === 1 ? 0 : 1]}`;
+export const money = (n) => (n === 1 ? tr`1 spark` : tr`${n} sparks`);
 
 /** What learning earns. A day of 15 minutes comes to about a hundred. */
 export const EARN = {
@@ -21,7 +21,7 @@ export const EARN = {
 // Light: six colours from the dark of the glass to the bright bottom, and `veil`, the faint light above.
 // Face: the colour of the pixels while the tutor feels nothing in particular.
 // Wear: parts drawn on the grid of stage.js, each with its colour first, then its top row. `around` the orb they may reach beyond it.
-const ITEMS = [
+export const ITEMS = [
   { id: "dawn", kind: "light", name: "Dawn", price: 0, colors: ["#0a1048", "#2c2aa8", "#8a38d0", "#f0509c", "#ff9f9a", "#ffe9dc"], veil: "#4a3cdc" },
   { id: "ocean", kind: "light", name: "Ocean", price: 150, colors: ["#04163c", "#083c8c", "#0078be", "#14bec8", "#82ebd7", "#e8fff6"], veil: "#1e6edc" },
   { id: "rose", kind: "light", name: "Rose", price: 150, colors: ["#340824", "#8c1454", "#de3278", "#ff6e96", "#ffb0be", "#ffeeee"], veil: "#b4286e" },
