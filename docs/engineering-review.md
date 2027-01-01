@@ -13,7 +13,8 @@ January 2027, version 0.26.2. Scope: the Windows app (its window, local server, 
 | 5 | Medium | Nothing tested a change, and releases were made by hand. The guide described an installer that the release did not have | CI runs every test on GitHub, then makes, installs, starts and removes the Windows download. Publishing a release adds the files |
 | 6 | Low | A download that was stopped left up to 490 MB behind | It is deleted |
 | 7 | Low | The security policy of the page did not limit forms and base addresses | It does |
-| 8 | Low | The guide assumed an AMD graphics card | It names none |
+| 8 | Low | `package.sh` failed with a relative output folder | It works from any folder |
+| 9 | Low | The guide assumed an AMD graphics card | It names none |
 
 ## What was already right
 
@@ -26,6 +27,7 @@ The server listens only on this PC, refuses other host names and needs a header 
 | `npm test` | 86 of 86 |
 | `test/screens.mjs` | Passed: the whole interface, with stand-ins for Ollama and speech |
 | `test/window.mjs` | Passed. Its new parts fail with the code of 0.26.1 |
+| On GitHub, with Windows: unit tests, then `Orbish-Setup.exe` made, installed silently, started and removed | Passed. The installed app answered as 0.26.2 and loaded its speech library, and the learning data stayed after removing it |
 | axe-core, WCAG 2.2 A and AA tags, on the 62 pictures that `screens.mjs` takes | No violations, no sideways scrolling |
 | `npm audit` | No known vulnerabilities |
 
