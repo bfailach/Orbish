@@ -62,11 +62,11 @@ Learning also earns sparks, which buy colours, faces and things to wear for Orby
 You need a Windows PC with a graphics card that can hold the language model: a download of about 8 GB, or 7 GB for the smaller one.
 
 1. Install [Ollama](https://ollama.com/download/windows), which runs the language model. No account is needed.
-2. Get **`orbish-windows-x.y.z.zip`** from the [latest release](https://github.com/bfailach/Orbish/releases/latest).
-3. Extract the whole zip into a folder where it can stay, and open `Orbish.exe` there.
+2. Download **[Orbish-Setup.exe](https://github.com/bfailach/Orbish/releases/latest/download/Orbish-Setup.exe)** (112 MB), open it and press **Install**. It installs for your account only and needs no administrator rights.
+3. Leave **Run Orbish** checked on the last page, or open Orbish from the Start menu.
 
 > [!NOTE]
-> The program is not code-signed yet, so Windows may warn you the first time. Choose **More info → Run anyway**. You can check the download against `SHA256SUMS.txt` in the release.
+> The program is not code-signed yet, so Windows may warn you the first time. Choose **More info → Run anyway**. If you prefer not to install anything, the [latest release](https://github.com/bfailach/Orbish/releases/latest) also has the same program as a zip, and `SHA256SUMS.txt` to check either download.
 
 ## Your first conversation
 
