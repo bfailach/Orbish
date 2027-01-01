@@ -53,6 +53,11 @@ or if you did not know it, the card comes back in the same review. A word on its
 Orby listens a second time for the word it expects. If it is still not sure, it asks you once to say it
 again, which does not count as a mistake. If you were right and Orby misheard, say so below the answer.
 
+Settings, Language of the app chooses between English, Italian, French and Chinese for the interface.
+The lessons, translations, corrections and recaps then use it too. If it is also the language being
+learned, these stay in English, so that no task shows its own answer. What was written before,
+such as your cards, stays as it is.
+
 Report this phrase, in lessons and in Review, sets a phrase aside that seems wrong. Settings lists the
 reported ones, copies the list and puts them back. Nothing is sent.
 
@@ -89,6 +94,13 @@ meet, what has happened and what to achieve. Another one makes up the next.
 
 Halfway through an encounter something goes wrong, and the aim changes. The people you meet
 remember you: they may turn up again, and Progress lists them, with Meet again and Forget.
+
+Orby remembers you. When you just talk, its recap notes what lasts about you, such as your work or your dog, what
+you spoke about, and what you were going to do, so that Orby can ask how it went. The facts hold in all
+languages, the conversations in their own. Each conversation begins with something else: a plan of yours, something Orby knows, or one
+of 42 subjects, none of which returns before the others have been used. In lessons and situations you play a part, so
+Orby learns nothing about you there. Progress shows everything that Orby remembers. You can correct it, add to it, or let Orby forget it.
+What is forgotten stays in the daily copies until they are replaced, for seven days of use.
 
 Practise, in the plan and in Progress, takes one mistake that keeps coming
 back. You put your own sentence right, then say four new ones that need the same point. Only the
@@ -200,11 +212,13 @@ a virus once. That is why its file has Electron's icon. It runs the readable cod
   `store.js` (learning data), `compare.js` (say it again, and what a correction changed),
   `poster.js` (the large titles), `flags.js` (the flags),
   `stage.js` (the orb and its faces), `course.js` (what the lessons teach), `lessons.js` (what is
-  open, how a lesson runs, and the level test), `tree.js` (the map), `plan.js` (the plan of the day), `encounters.js` (what random encounters are made of and
+  open, how a lesson runs, and the level test), `tree.js` (the map), `plan.js` (the plan of the day), `memory.js` (what Orby remembers, and how it begins), `encounters.js` (what random encounters are made of and
   who returns), `drill.js` (the
   practice of a mistake), `shop.js` (the sparks: what earns them, and what they buy).
   `orb-dawn.webp` was rendered beforehand, so that the orb takes almost nothing from the
   graphics card, which the language model needs.
+  `texts.js` and the folder `texts` hold the interface in Italian, French and Chinese. English stands
+  where it is used, and `npm test` names every text that a language lacks.
   `glass.js` moves its light and outline with a small shader, `lights.js` draws the halo
   behind the screens with another, and `sounds.js` makes the
   sounds.

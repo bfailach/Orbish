@@ -57,6 +57,8 @@ test("a title is cut into halves that stand on both sides of the orb", () => {
   assert.deepEqual(halves("Order lunch"), ["Order", "lunch"]);
   assert.deepEqual(halves("Bargain at the market"), ["Bargain at", "the market"]);
   assert.deepEqual(halves("Downloading"), ["Downloading", ""]);
+  assert.deepEqual(halves("正在写你的总结"), ["正在写", "你的总结"]);
+  assert.deepEqual(halves("Combien de temps par jour\u00a0?"), ["Combien de", "temps par jour\u00a0?"]);
   assert.equal(letters("lunch"), 5);
   assert.equal(letters("the market"), 6);
 });

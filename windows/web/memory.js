@@ -14,7 +14,7 @@ const ABOUT_KNOWN = 0.35; // how often a conversation begins with something know
 
 export const emptyMemory = () => ({
   facts: [], // what is lasting about the learner, as short sentences, oldest first
-  talks: [], // conversations with the tutor itself: { at, id (the language), text }
+  talks: [], // conversations with the tutor itself: { at, id (the language), memory, told (the same for the learner, if not in English) }
   ahead: [], // what to ask about next time: { at, text }
   begun: [], // what conversations began with, oldest first
 });
@@ -77,7 +77,7 @@ export function beginning(memory, scene, topics, now = Date.now(), chance = Math
   if (scene.id === "story") return start(`something that went wrong for them last week. ${any(WAYS.slice(0, 3), chance)}`);
   // On the day itself it is too early to ask how it went.
   const next = memory.ahead.findLast((x) => askable(x, now) && daysAgo(x.at, now) > 0);
-  if (next && !scene.topic) return start(`what you noted ${ago(next.at, now)}: "${next.text}" Ask how it went or how it stands now.`, { next });
+  if (next && !scene.topic) return start(`what you noted ${ago(next.at, now)}: "${next.text}" Ask them how it went or how it stands now.`, { next });
   const facts = memory.facts.filter((x) => !memory.begun.includes(x));
   if (!scene.topic && facts.length && chance() < ABOUT_KNOWN) {
     const key = any(facts, chance);
@@ -96,7 +96,7 @@ export function hasBegun(memory, { key, next }) {
 
 /** What the tutor is told about the learner, as lines of its instructions. `waiting` are conversations without a recap yet. */
 export function notes(memory, id, waiting = [], now = Date.now()) {
-  const talks = memory.talks.filter((t) => t.id === id).slice(-TOLD).map((t) => `${ago(t.at, now)}: ${t.text}`);
+  const talks = memory.talks.filter((t) => t.id === id).slice(-TOLD).map((t) => `${ago(t.at, now)}: ${t.memory}`);
   for (const { at, turns } of waiting.slice(-2)) talks.push(`${ago(at, now)} the learner said, among other things: ${turns.filter((t) => t.who === "learner").map((t) => t.text).join(" / ").slice(-400)}`);
   const ahead = memory.ahead.filter((x) => askable(x, now)).map((x) => `noted ${ago(x.at, now)}: ${x.text}`);
   if (!memory.facts.length && !talks.length && !ahead.length) return ["You have not met the learner before."];
@@ -119,11 +119,11 @@ export function addFact(memory, text) {
 }
 
 /** Takes over what a recap found. `known` are the facts as the model saw them, which it counts from 1. */
-export function learn(memory, { memory: text, new_facts: found, outdated, ask_next: ahead }, { at, id, known }) {
+export function learn(memory, { memory: text, told, new_facts: found, outdated, ask_next: ahead }, { at, id, known }) {
   const wrong = outdated.map((n) => known[n - 1]);
   memory.facts = memory.facts.filter((x) => !wrong.includes(x));
   const added = found.filter((x) => addFact(memory, x));
-  if (text.trim()) memory.talks = [...memory.talks, { at, id, text: text.trim() }].sort((a, b) => a.at - b.at).slice(-MOST.talks);
+  if (text.trim()) memory.talks = [...memory.talks, { at, id, memory: text.trim(), ...(told && { told }) }].sort((a, b) => a.at - b.at).slice(-MOST.talks);
   const old = new Set(memory.ahead.map((x) => plain(x.text)));
   memory.ahead = [...memory.ahead, ...ahead.filter((x) => plain(x) && !old.has(plain(x))).map((x) => ({ at, text: x.trim() }))].slice(-MOST.ahead);
   return added;
@@ -149,7 +149,7 @@ export function fromLanguages(languages) {
   for (const [id, l] of Object.entries(languages)) {
     for (const fact of l.facts ?? []) addFact(memory, fact);
     const told = (l.sessions ?? []).filter((s) => s.kind === "talk" && s.summary && ["Just talk", "Tell what happened"].includes(s.title)).slice(-TOLD);
-    memory.talks.push(...told.map((s) => ({ at: s.at, id, text: s.summary.replace(/\byou(r?)\b/gi, (_, r, i) => `${i ? "the" : "The"} learner${r ? "'s" : ""}`) })));
+    memory.talks.push(...told.map((s) => ({ at: s.at, id, memory: s.summary.replace(/\byou(r?)\b/gi, (_, r, i) => `${i ? "the" : "The"} learner${r ? "'s" : ""}`) })));
   }
   memory.talks.sort((a, b) => a.at - b.at);
   return memory;
